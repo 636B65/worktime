@@ -2,7 +2,7 @@ import { maxNote } from './transfer.js'
 import {
   createElement, LayoutGrid, ListClock, ChartNoAxesColumn, Settings, CalendarDays, CalendarRange,
   ChevronLeft, ChevronRight, Play, Square, Coffee, Plus, Pencil, X, Trash2,
-  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson, Info, ShieldCheck, ExternalLink, BookOpen, LockKeyhole, LockKeyholeOpen,
+  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson, Info, ShieldCheck, ExternalLink, BookOpen, LockKeyhole, LockKeyholeOpen, Palette,
 } from 'lucide'
 import {
   clock, dateKey, dayStart, daysBetween, duration, hour, measure, minute, monthStart, paused,
@@ -11,7 +11,7 @@ import {
 
 const icons = { LayoutGrid, ListClock, ChartNoAxesColumn, Settings, CalendarDays, CalendarRange,
   ChevronLeft, ChevronRight, Play, Square, Coffee, Plus, Pencil, X, Trash2,
-  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson, Info, ShieldCheck, ExternalLink, BookOpen, LockKeyhole, LockKeyholeOpen }
+  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson, Info, ShieldCheck, ExternalLink, BookOpen, LockKeyhole, LockKeyholeOpen, Palette }
 export function icon(name, size = 18) {
   return createElement(icons[name], { width: size, height: size, 'aria-hidden': 'true' }).outerHTML
 }
@@ -221,7 +221,18 @@ function lockSettings(locked) {
     </section>`
 }
 
-function settings(s, locked) {
+const themes = { auto: 'Auto', light: 'Light', dark: 'Dark' }
+
+function appearance(theme) {
+  return `<section class="panel">
+      <h2>${icon('Palette',20)} Appearance</h2>
+      <p>Auto follows the setting on your device. The choice only applies to this browser.</p>
+      <div class="choices" role="group" aria-label="Theme">${Object.entries(themes).map(([id, label]) =>
+        `<button type="button" data-action="theme" data-id="${id}" aria-pressed="${id === theme}">${label}</button>`).join('')}</div>
+    </section>`
+}
+
+function settings(s, locked, theme) {
   return `<div class="settings">
     <form class="panel" id="settings">
       <h2>${icon('Timer',21)} Work schedule</h2>
@@ -248,6 +259,7 @@ function settings(s, locked) {
       <input type="file" id="file" hidden>
     </section>
     ${lockSettings(locked)}
+    ${appearance(theme)}
     <section class="panel">
       <h2>${icon('Trash2',20)} Start over</h2>
       <p>Erase all shifts, notes and settings from this browser${locked ? ' and turn off app lock' : ''}. Files you have downloaded are not affected.</p>
@@ -256,7 +268,7 @@ function settings(s, locked) {
   </div>`
 }
 
-export function view(state, days, now, {route, type, anchor}, locked) {
+export function view(state, days, now, {route, type, anchor}, locked, theme) {
   const right = route === 'overview' ?
     `<div class="date">${icon('CalendarDays', 17)}${format(now, {dateStyle:'full'})}</div>`
     : route === 'log' ? action('add', 'Plus', 'Add time', 'primary') : ''
@@ -264,7 +276,7 @@ export function view(state, days, now, {route, type, anchor}, locked) {
   let body
   if (route === 'log') body = log(days, now, range, true)
   else if (route === 'reports') body = reports(state, days, now, type, range)
-  else if (route === 'settings') body = settings(state.settings, locked)
+  else if (route === 'settings') body = settings(state.settings, locked, theme)
   else if (route === 'about') body = about()
   else body = hero(state, days, now) + cards(state, days, now) + log(days, now, range)
   return `<div class="heading"><h1>${routes[route][0]}</h1>${right}</div>${body}`
