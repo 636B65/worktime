@@ -1,8 +1,10 @@
-import { keepStorage, read, write } from './storage.js'
+import {
+  checkPassword, erase, forgetKey, isProtected, keepStorage, protect, read, unlock, unprotect, write
+} from './storage.js'
 import { clock, dateKey, dayStart, ledger, minute, newId, period, punch, timer, validate } from './time.js'
 import { decryptBackup, encryptBackup, isEncrypted } from './backup.js'
 import { checkLogSize, checkSize, exportCsv, importBackup, importCsv, maxBreaks, maxEntries, validateBackup, validSettings } from './transfer.js'
-import { editor, modal, nav, passwordForm, view } from './views.js'
+import { editor, lockForm, lockScreen, modal, nav, passwordForm, view } from './views.js'
 
 const main = document.querySelector('main')
 const menu = document.querySelector('nav')
@@ -14,7 +16,11 @@ const html = globalThis.trustedTypes?.createPolicy('worktime', { createHTML: tex
   { createHTML: text => text }
 const routeNames = ['overview', 'reports', 'log', 'settings', 'about']
 const periodTypes = ['week', 'month', 'year']
-let state, page, lastRender, onSubmit, editing, noticeTimeout
+const idleLimit = 15 * minute
+// The state is null while the app is locked.
+let state = null
+let page, lastRender, onSubmit, editing, noticeTimeout
+let lastActive = Date.now()
 
 function notify(message) {
   toast.textContent = message
@@ -24,15 +30,25 @@ function notify(message) {
 
 function fail(error) {
   const message = error instanceof DOMException ? 'Could not save your changes. Check the available space and storage permissions in your browser.' : error.message
-  if (dialog.open) dialog.querySelector('.error').textContent = message
+  const place = (dialog.open ? dialog : main).querySelector('.error')
+  if (place) place.textContent = message
   else notify(message)
 }
 
 function render() {
+  const shown = state ? page.route : ''
+  if (menu.dataset.route !== shown) {
+    menu.innerHTML = html.createHTML(shown && nav(shown))
+    menu.dataset.route = shown
+  }
+  if (!state) {
+    if (!main.querySelector('#unlock')) main.innerHTML = html.createHTML(lockScreen())
+    return
+  }
   const now = Date.now()
   lastRender = now
   const days = ledger(state.entries, state.settings, now)
-  main.innerHTML = html.createHTML(view(state, days, now, page))
+  main.innerHTML = html.createHTML(view(state, days, now, page, isProtected()))
 }
 
 function navigate() {
@@ -46,15 +62,17 @@ function navigate() {
   if (location.hash && location.hash !== canonical) history.replaceState(null, '', canonical)
   page = { route, type, anchor: Date.now() }
   dialog.close()
-  menu.innerHTML = html.createHTML(nav(route))
   render()
   window.scrollTo(0, 0)
 }
 
-async function save(changes, message) {
-  state = await write({ ...state, ...changes })
-  channel?.postMessage(state.revision)
+async function save(changes, message, store = write) {
+  const saved = await store({ ...state, ...changes })
+  channel?.postMessage('changed')
   keepStorage()
+  // The app may have locked while saving.
+  if (!saved) return sync()
+  state = saved
   dialog.close()
   render()
   if (message) notify(message)
@@ -75,6 +93,51 @@ dialog.addEventListener('close', () => {
     editing = null
   }
 })
+
+// Remove the key, the records and everything on screen that shows them.
+function lock() {
+  forgetKey()
+  state = null
+  onSubmit = null
+  editing = null
+  dialog.close()
+  dialog.replaceChildren()
+  toast.textContent = ''
+  render()
+}
+
+function lockWhenIdle() {
+  if (state && isProtected() && Date.now() - lastActive >= idleLimit) lock()
+}
+
+function setUpLock(change) {
+  openModal(lockForm(change ? 'change' : 'create'), async form => {
+    const { current, password, confirm } = form.elements
+    if (password.value !== confirm.value) throw Error('The passwords do not match.')
+    if (change) await checkPassword(current.value)
+    if (!form.isConnected || !dialog.open) return
+    await save({}, change ? 'Password changed' : 'App lock is on', value => protect(value, password.value))
+  })
+}
+
+function removeLock() {
+  openModal(lockForm('remove'), async form => {
+    await checkPassword(form.elements.current.value)
+    if (!form.isConnected || !dialog.open) return
+    await save({}, 'App lock is off', unprotect)
+  })
+}
+
+function confirmErase() {
+  openModal(modal('Erase all data?', `<p>This permanently removes all shifts, notes, settings and the password from this browser.
+    You can then restore a backup under Settings. Without a backup, the data is lost.</p>`, 'Erase everything', true), async () => {
+    state = await erase()
+    channel?.postMessage('changed')
+    dialog.close()
+    render()
+    notify('All data erased')
+  })
+}
 
 function requireShiftSpace() {
   if (state.entries.length >= maxEntries) throw Error('A time log can contain up to 20,000 shifts.')
@@ -243,6 +306,14 @@ document.addEventListener('click', async event => {
         break
       case 'close': dialog.close(); break
       case 'json': startBackup(); break
+      case 'lock-on': setUpLock(false); break
+      case 'lock-change': setUpLock(true); break
+      case 'lock-off': removeLock(); break
+      case 'lock-now':
+        channel?.postMessage('lock')
+        lock()
+        break
+      case 'erase': confirmErase(); break
       case 'plain':
         download(snapshot(), 'json')
         dialog.close()
@@ -266,6 +337,13 @@ document.addEventListener('submit', async event => {
   if (button) button.disabled = true
   try {
     if (form.id === 'modal') await onSubmit(form)
+    if (form.id === 'unlock') {
+      const opened = await unlock(form.elements.current.value)
+      lastActive = Date.now()
+      state = opened
+      page.anchor = lastActive
+      render()
+    }
     if (form.id === 'settings') {
       const fields = form.elements
       const settings = {
@@ -280,6 +358,7 @@ document.addEventListener('submit', async event => {
 })
 
 function tick() {
+  if (!state) return
   const now = Date.now()
   if (page.route === 'settings' || page.route === 'about') return
   if (dayStart(now) !== dayStart(lastRender)) {
@@ -298,7 +377,11 @@ function tick() {
 
 async function sync() {
   const stored = await read()
-  if (state.revision !== stored.revision) {
+  if (!stored) {
+    if (state || !main.querySelector('#unlock')) lock()
+    return
+  }
+  if (state?.revision !== stored.revision) {
     state = stored
     dialog.close()
     render()
@@ -311,11 +394,27 @@ read().then(value => {
   state = value
   navigate()
   window.addEventListener('hashchange', navigate)
-  if (channel) channel.onmessage = () => sync().catch(fail)
+  if (channel) channel.onmessage = ({ data }) => {
+    if (data === 'lock' && state && isProtected()) lock()
+    else sync().catch(fail)
+  }
+  // Check before counting activity. A device waking from sleep must not skip the lock.
+  for (const type of ['pointerdown', 'keydown', 'wheel']) {
+    document.addEventListener(type, () => {
+      lockWhenIdle()
+      lastActive = Date.now()
+    }, { capture: true, passive: true })
+  }
   document.addEventListener('visibilitychange', () => {
+    lockWhenIdle()
     if (!document.hidden) sync().catch(fail)
   })
-  setInterval(() => { if (!document.hidden) tick() }, 1000)
+  // The browser may keep a closed page in memory and show it again.
+  window.addEventListener('pagehide', () => { if (state && isProtected()) lock() })
+  setInterval(() => {
+    lockWhenIdle()
+    if (!document.hidden) tick()
+  }, 1000)
 }).catch(error => {
   console.error(error)
   main.textContent = 'Could not open Worktime. Allow site storage in your browser and reload the page.'

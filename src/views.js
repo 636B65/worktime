@@ -2,7 +2,7 @@ import { maxNote } from './transfer.js'
 import {
   createElement, LayoutGrid, ListClock, ChartNoAxesColumn, Settings, CalendarDays, CalendarRange,
   ChevronLeft, ChevronRight, Play, Square, Coffee, Plus, Pencil, X, Trash2,
-  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson, Info, ShieldCheck, ExternalLink, BookOpen, LockKeyhole,
+  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson, Info, ShieldCheck, ExternalLink, BookOpen, LockKeyhole, LockKeyholeOpen,
 } from 'lucide'
 import {
   clock, dateKey, dayStart, daysBetween, duration, hour, measure, minute, monthStart, paused,
@@ -11,7 +11,7 @@ import {
 
 const icons = { LayoutGrid, ListClock, ChartNoAxesColumn, Settings, CalendarDays, CalendarRange,
   ChevronLeft, ChevronRight, Play, Square, Coffee, Plus, Pencil, X, Trash2,
-  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson, Info, ShieldCheck, ExternalLink, BookOpen, LockKeyhole }
+  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson, Info, ShieldCheck, ExternalLink, BookOpen, LockKeyhole, LockKeyholeOpen }
 export function icon(name, size = 18) {
   return createElement(icons[name], { width: size, height: size, 'aria-hidden': 'true' }).outerHTML
 }
@@ -197,8 +197,8 @@ function about() {
         <p>Clock in when you start. You can close the tab or lock your phone. Return to this browser to take a break or clock out. Use the time log to add or correct a shift.</p>
         <p>Worktime uses your device clock. Your records are editable and intended for personal tracking.</p>
         <h2>${icon('ShieldCheck',21)} Your privacy</h2>
-        <p>No account is required. Worktime stores shifts and notes locally in this browser without syncing them to a server. Anyone with access to this browser profile can see them.</p>
-        <p>Clearing site data can erase your records. Save a password-protected backup before switching devices. Password protection applies to the downloaded backup only.</p>
+        <p>No account is required. Worktime stores shifts and notes locally in this browser without syncing them to a server. Anyone with access to this browser profile can see them unless you turn on app lock.</p>
+        <p>Clearing site data can erase your records. Save a password-protected backup before switching devices. The backup password and the app lock password are separate.</p>
         <a class="text-link" href="#settings">Backup settings ${icon('ChevronRight',16)}</a>
       </section>
       <section class="panel">
@@ -211,7 +211,17 @@ function about() {
     </div>`
 }
 
-function settings(s) {
+function lockSettings(locked) {
+  return `<section class="panel">
+      <h2>${icon('LockKeyhole',20)} App lock ${locked ? '<span class="badge active">On</span>' : ''}</h2>
+      ${locked ? `<p>Your shifts, notes and settings are encrypted in this browser. Worktime locks when you close or reload the page and after 15 minutes without activity. An active timer keeps counting while locked.</p>
+      <div class="buttons">${action('lock-now','LockKeyhole','Lock now','primary')}${action('lock-change','Pencil','Change password')}${action('lock-off','LockKeyholeOpen','Turn off')}</div>`
+    : `<p>Encrypt your shifts, notes and settings in this browser and require a password to open them. If you forget the password, you can only recover your data from a backup.</p>
+      <div class="buttons">${action('lock-on','LockKeyhole','Turn on app lock')}</div>`}
+    </section>`
+}
+
+function settings(s, locked) {
   return `<div class="settings">
     <form class="panel" id="settings">
       <h2>${icon('Timer',21)} Work schedule</h2>
@@ -227,7 +237,7 @@ function settings(s) {
     </form>
     <section class="panel">
       <h2>${icon('Database',20)} Backup and restore</h2>
-      <p>Anyone using this browser profile can see your shifts. Use a separate profile on shared devices and back up your data before clearing site storage.</p>
+      <p>${locked ? 'App lock does not cover downloaded files. Keep a separate backup in case you forget the password or the browser clears its storage.' : 'Anyone using this browser profile can see your shifts. Turn on app lock or use a separate profile on shared devices. Back up your data before clearing site storage.'}</p>
       <h3>${icon('FileJson')} JSON</h3>
       <p>Back up all shifts, your timer and settings with an optional password. Restoring replaces your local data after confirmation.</p>
       <div class="buttons">${action('json','LockKeyhole','Back up')}${action('restore','Upload','Restore')}</div>
@@ -237,10 +247,11 @@ function settings(s) {
       <p class="limits">Import up to 12 MiB per file. The log holds up to 20,000 shifts or 8 MiB of records.</p>
       <input type="file" id="file" hidden>
     </section>
+    ${lockSettings(locked)}
   </div>`
 }
 
-export function view(state, days, now, {route, type, anchor}) {
+export function view(state, days, now, {route, type, anchor}, locked) {
   const right = route === 'overview' ?
     `<div class="date">${icon('CalendarDays', 17)}${format(now, {dateStyle:'full'})}</div>`
     : route === 'log' ? action('add', 'Plus', 'Add time', 'primary') : ''
@@ -248,7 +259,7 @@ export function view(state, days, now, {route, type, anchor}) {
   let body
   if (route === 'log') body = log(days, now, range, true)
   else if (route === 'reports') body = reports(state, days, now, type, range)
-  else if (route === 'settings') body = settings(state.settings)
+  else if (route === 'settings') body = settings(state.settings, locked)
   else if (route === 'about') body = about()
   else body = hero(state, days, now) + cards(state, days, now) + log(days, now, range)
   return `<div class="heading"><h1>${routes[route][0]}</h1>${right}</div>${body}`
@@ -260,11 +271,47 @@ export function modal(title, body, submit, danger = false) {
     <div class="buttons">${action('close','X','Cancel')}<button class="primary ${danger ? 'stop' : ''}">${submit}</button></div></form>`
 }
 
+// Password managers use the account name to keep the two passwords apart.
+const account = name => `<input type="text" name="username" autocomplete="username" value="${name}" readonly hidden>`
+const lockAccount = account('Worktime app lock')
+
+function newPassword(label) {
+  return `<label>${label}<input type="password" autocomplete="new-password" name="password" minlength="12" maxlength="1024" required></label>
+    <label>Confirm password<input type="password" autocomplete="new-password" name="confirm" maxlength="1024" required></label>`
+}
+
+const currentPassword = label => `<label>${label}<input type="password" autocomplete="current-password" name="current"
+  maxlength="1024" required autofocus></label>`
+
+export function lockForm(mode) {
+  if (mode === 'remove') {
+    return modal('Turn off app lock?', `<p>Your data will be stored without encryption in this browser.</p>
+      ${lockAccount}${currentPassword('Current password')}`, 'Turn off', true)
+  }
+  if (mode === 'change') {
+    return modal('Change password', lockAccount + currentPassword('Current password') + newPassword('New password'), 'Change password')
+  }
+  return modal('Turn on app lock', `<p>Choose at least 12 characters and keep the password somewhere safe. <b>Worktime cannot reset it.</b> Back up your data first.</p>
+    <button type="button" data-action="json">Back up current data</button>
+    ${lockAccount}${newPassword('Password')}`, 'Turn on')
+}
+
+export function lockScreen() {
+  return `<form class="panel unlock" id="unlock">
+    <h1>${icon('LockKeyhole', 26)} Worktime is locked</h1>
+    <p>Enter your password to open your time log. An active timer keeps counting.</p>
+    ${lockAccount}${currentPassword('Password')}
+    <div class="error" role="alert"></div>
+    <div class="buttons"><button class="primary">${icon('LockKeyholeOpen')} Unlock</button></div>
+    <button class="plain" type="button" data-action="erase">Forgot your password?</button>
+  </form>`
+}
+
 export function passwordForm(create) {
   const hint = create
     ? 'Choose at least 12 characters. Keep the password somewhere safe. Worktime cannot recover it.'
     : 'Enter the password used to create this backup. You can review the number of shifts before restoring.'
-  const body = `<p>${hint}</p>
+  const body = `<p>${hint}</p>${account('Worktime backup')}
     <label>Backup password<input type="password" autocomplete="${create ? 'new' : 'current'}-password"
       name="password" minlength="${create ? 12 : 1}" maxlength="1024" required autofocus></label>
     ${create ? `<label>Confirm password<input type="password" name="confirm" autocomplete="new-password" maxlength="1024" required></label>

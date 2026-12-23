@@ -4,15 +4,17 @@
 
 Use [GitHub private vulnerability reporting](https://github.com/636B65/worktime/security/advisories/new) when available. If you cannot open the private form, ask for a private contact channel in a [new issue](https://github.com/636B65/worktime/issues/new). Keep the public request free of sensitive details.
 
-In the private report, include the Worktime version from About, the browser and operating system, the affected feature and the expected and observed behavior. Use fictitious records. Never attach a real time log, a backup password, tokens or personal data.
+In the private report, include the Worktime version from About, the browser and operating system, the affected feature and the expected and observed behavior. Use fictitious records. Never attach a real time log, a password, tokens or personal data.
 
 Security fixes target the latest version on the default branch. See [releases](https://github.com/636B65/worktime/releases) for published builds.
 
 ## Data handling
 
-- Worktime keeps records in IndexedDB. Anyone with access to the browser profile can see and edit them. Use a separate profile on shared devices and protect the device with a screen lock.
+- Worktime keeps records in IndexedDB. Without app lock, anyone with access to the browser profile can see and edit them. Use a separate profile on shared devices and protect the device with a screen lock.
 - Storage is scoped to the origin (scheme, hostname and port). Paths on the same origin share storage. For sensitive records, host Worktime on a dedicated HTTPS origin that runs only trusted code.
-- A password protects only the encrypted JSON download. CSV exports, plain JSON backups and the local database have no application-level encryption. Worktime cannot reset or recover a lost backup password.
+- App lock encrypts the stored records and settings with AES-256-GCM. The key comes from the password through PBKDF2-HMAC-SHA-256 with 600,000 iterations and a random 128-bit salt. Every save uses a fresh 96-bit IV. The key is non-extractable, stays in memory while unlocked and is never stored. The number of saves remains readable.
+- App lock protects a locked time log against reading. It cannot stop someone from deleting the data or replacing it with an older copy. It gives no protection while unlocked, or against malware, browser extensions or untrusted code on the same origin. After you turn it on, older unencrypted copies can remain in the browser's files or in device backups until they are overwritten. Use full-disk encryption as well.
+- CSV exports and plain JSON backups are never encrypted. The backup password is separate from the app lock password. Worktime cannot reset or recover either.
 - Worktime has no account server or analytics. The host still receives normal web requests. Time records use the device clock and are editable. They cannot establish an independent audit trail.
 - Back up data before clearing site storage or changing the site address. A restore replaces all records and settings after confirmation. Only import files from sources you trust.
 

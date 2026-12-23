@@ -24,11 +24,17 @@ Open the URL printed by Vite. To test on a phone on the same trusted network, ru
 
 Automatic lunch deduction is off by default. When enabled, it initially deducts 30 minutes once the day’s combined shifts exceed five hours. Recorded breaks count towards that deduction. For example, a 20-minute break leaves only 10 minutes to deduct. You can change both the threshold and the lunch duration. Settings apply to past shifts too.
 
+## App lock
+
+Turn on **Settings → App lock** to encrypt shifts, notes and settings in this browser with a password of at least 12 characters. Worktime then locks when you close or reload the page, after 15 minutes without activity, or when you choose **Lock now**, which locks every open tab. An active timer keeps counting while locked, but you must unlock to take a break or clock out. Unsaved text in an open form is discarded when the app locks.
+
+The password cannot be reset. If you forget it, choose **Forgot your password?** to erase the local data, then restore a backup. Backups never include the app lock password. A downloaded backup has its own optional password.
+
 ## Backups and imports
 
 Use **Settings → Backup and restore** to download a JSON backup regularly. It includes all shifts, the active timer and your settings. Restoring a backup replaces the current data after confirmation. Choose **Encrypt and save** and use a unique password of at least 12 characters. Worktime uses the Web Crypto API over HTTPS or localhost. Each backup uses AES-256-GCM with a fresh 96-bit IV and PBKDF2-HMAC-SHA-256 with 600,000 iterations and a random 128-bit salt. Keep the password in a password manager. It cannot be recovered.
 
-Plain JSON backups from earlier releases still work. **Download without encryption** and CSV produce readable files. Password protection only covers the encrypted download. Anyone using the same browser profile can view the local records. See [SECURITY.md](SECURITY.md) for advice on shared devices and reporting concerns.
+Plain JSON backups from earlier releases still work. **Download without encryption** and CSV produce readable files. Password protection only covers the encrypted download. Anyone using the same browser profile can view the local records unless app lock is on. See [SECURITY.md](SECURITY.md) for advice on shared devices and reporting concerns.
 
 Data does not sync between devices, browser profiles or origins. Clearing site data, leaving private browsing or browser storage cleanup may erase your records. Worktime asks the browser for persistent storage when you first save, which the browser may decline. Back up your data before switching browsers or moving to a new address.
 
