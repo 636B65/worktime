@@ -1,4 +1,4 @@
-import { button, clockIn, dialog, expect, hour, locked, oldSettings, password, shift, store, stored, submit, test, turnOnLock, unlock, visit } from './helpers.js'
+import { button, clockIn, dialog, expect, hour, locked, now, oldSettings, password, shift, store, stored, submit, test, turnOnLock, unlock, visit } from './helpers.js'
 
 const sealed = ['data', 'id', 'iv', 'keys', 'revision', 'sealed']
 
@@ -54,7 +54,7 @@ test('a time log locked by 0.6.0 opens and moves to the new format', async ({ pa
         change.oncomplete = () => { db.close(); resolve() }
       }
     })
-  }, { weak, content: { version: 1, settings: { ...oldSettings, dailyHours: 6 }, lockMinutes: 60, entries: [shift(Date.now() - 3 * hour, 1, { note: 'Kvar' })] } })
+  }, { weak, content: { version: 1, settings: { ...oldSettings, dailyHours: 6 }, lockMinutes: 60, entries: [shift(now - 3 * hour, 1, { note: 'Kvar' })] } })
   expect(record).toBeUndefined()
   await page.reload()
   await locked(page)
@@ -95,7 +95,6 @@ test('locking and unlocking reaches every tab', async ({ page, context }) => {
 })
 
 test('the app locks after inactivity and removes what was on screen', async ({ page }) => {
-  await page.clock.install()
   await page.goto('./')
   await turnOnLock(page)
   await visit(page, 'log')
@@ -131,6 +130,30 @@ test('leaving the page locks it, also when going back', async ({ page }) => {
   await page.goto('./licenses.html')
   await page.goBack()
   await locked(page)
+})
+
+test('damaged encrypted data gives a useful message', async ({ page }) => {
+  await page.goto('./')
+  await turnOnLock(page)
+  const change = damage => page.evaluate(damage => new Promise(resolve => {
+    indexedDB.open('worktime').onsuccess = ({ target: { result: db } }) => {
+      const change = db.transaction('local', 'readwrite')
+      const local = change.objectStore('local')
+      local.get('state').onsuccess = ({ target: { result: record } }) => {
+        if (damage === 'data') new Uint8Array(record.data)[0] ^= 1
+        else delete record.keys
+        local.put(record, 'state')
+      }
+      change.oncomplete = () => { db.close(); resolve() }
+    }
+  }), damage)
+  for (const damage of ['data', 'keys']) {
+    await change(damage)
+    await page.reload()
+    await unlock(page)
+    await expect(page.locator('.error')).toHaveText(/stored data is damaged/)
+    await expect(button(page, 'erase')).toBeVisible()
+  }
 })
 
 test('data from a newer version is left untouched', async ({ page, problems }) => {

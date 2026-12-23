@@ -1,9 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { expect, test as base } from '@playwright/test'
 
+// Every test starts here and time moves on as usual, so results never depend on when they run.
+export const now = +new Date('2026-03-18T09:00:00Z') // Wednesday, 10:00 in Stockholm.
+
 // Fails a test when any page throws or logs an error, such as a blocked script.
 export const test = base.extend({
   problems: [async ({ context }, use) => {
+    await context.clock.install({ time: now })
     const problems = []
     context.on('weberror', error => problems.push(error.error().message))
     context.on('console', message => { if (message.type() === 'error') problems.push(message.text()) })

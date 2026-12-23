@@ -72,11 +72,16 @@ async function loadSealed() {
   return record
 }
 
+const damaged = 'The stored data is damaged. Erase it under “Forgot your password?”, then restore a backup.'
+
 async function decrypt(work, message) {
   try {
     return await work
   } catch (error) {
-    throw error instanceof DOMException ? Error(message) : error
+    if (error instanceof DOMException) throw Error(message)
+    // The record lacks a part or has one of the wrong type.
+    if (error instanceof TypeError) throw Error(damaged)
+    throw error
   }
 }
 
@@ -89,7 +94,8 @@ function requireUnchanged(started) {
 async function unlockWith(record, raw, started) {
   const opened = await toSession(record.id, raw)
   raw.fill(0)
-  const state = accept(await unseal(record, opened))
+  // The key was right, so a failure here means that the data changed.
+  const state = accept(await decrypt(unseal(record, opened), damaged))
   requireUnchanged(started)
   use(opened)
   return state
@@ -113,7 +119,7 @@ export async function unlock(password) {
 export async function unlockWithPasskey(secret) {
   const started = changes
   const record = await loadSealed()
-  if (!record.keys.passkey) throw Error('This passkey is no longer set up. Use your password.')
+  if (!record.keys?.passkey) throw Error('This passkey is no longer set up. Use your password.')
   const raw = await decrypt(openWithPasskey(record, secret), 'This passkey could not unlock Worktime. Use your password.')
   return unlockWith(record, raw, started)
 }

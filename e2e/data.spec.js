@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { button, clockIn, dialog, download, expect, hour, locked, restore, settings, shift, store, stored, submit, test, turnOnLock, visit } from './helpers.js'
+import { button, clockIn, dialog, download, expect, hour, locked, now, restore, settings, shift, store, stored, submit, test, turnOnLock, visit } from './helpers.js'
 
 test('erase all data and restore a backup', async ({ page, context }) => {
   await clockIn(page)
@@ -47,7 +47,7 @@ test('imported text is never run or inserted as HTML', async ({ page }) => {
   const bad = ['<img src=x onerror=alert(1)>', '"><svg onload=alert(1)>', `' onfocus=alert(1) autofocus x='`, '</b><script>alert(1)</script>', '&lt;img src=x&gt;', '${alert(1)}']
   page.on('dialog', () => { throw Error('A script ran') })
   await page.goto('./')
-  await restore(page, { version: 2, settings, entries: bad.map((text, i) => shift(Date.now() - (20 - i) * hour, .5, { note: text, project: text })) })
+  await restore(page, { version: 2, settings, entries: bad.map((text, i) => shift(now - (20 - i) * hour, .5, { note: text, project: text })) })
   const injected = () => page.evaluate(() => document.querySelectorAll('main img, main script, dialog img, dialog script, [onerror], [onload], [onfocus]').length)
   for (const route of ['overview', 'log', 'reports/week', 'reports/month', 'reports/year', 'settings']) {
     await visit(page, route)
@@ -81,7 +81,7 @@ test('the app refuses to run inside another page', async ({ page, baseURL }) => 
 })
 
 test('the backup reminder waits, repeats and stays out of backups', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-03-02T09:00:00') })
+  await page.clock.setSystemTime(new Date('2026-03-02T09:00:00'))
   await clockIn(page)
   await page.clock.runFor(2000)
   await button(page, 'stop').click()

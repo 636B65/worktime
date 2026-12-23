@@ -1,11 +1,9 @@
-import { button, clockIn, dialog, download, expect, hour, oldSettings, restore, settings, shift, stored, submit, test, visit } from './helpers.js'
+import { button, clockIn, dialog, download, expect, hour, now, oldSettings, restore, settings, shift, stored, submit, test, visit } from './helpers.js'
 
-// Wednesday 18 March 2026.
-const today = +new Date('2026-03-18T07:00:00Z')
+const today = now - 2 * hour // 08:00
 const day = 24 * hour
 
 test('clock in, take a break and clock out', async ({ page }) => {
-  await page.clock.install({ time: today })
   await clockIn(page)
   await page.clock.runFor(2 * hour)
   await expect(page.locator('.timer')).toHaveText('02:00:00')
@@ -52,7 +50,6 @@ test('projects follow the timer, reports and renaming', async ({ page }) => {
 })
 
 test('hours per weekday and the flex balance', async ({ page }) => {
-  await page.clock.setFixedTime(today + 3 * hour)
   await page.goto('./')
   // Monday 9 hours and Tuesday 7.5 hours, restored from a 0.6.0 backup.
   await restore(page, { version: 1, settings: oldSettings, entries: [shift(today - 2 * day, 9), shift(today - day, 7.5)] })
@@ -91,7 +88,6 @@ test('hours per weekday and the flex balance', async ({ page }) => {
 })
 
 test('the report is a PDF without notes unless they are included', async ({ page }) => {
-  await page.clock.setFixedTime(today + 3 * hour)
   await page.goto('./')
   await restore(page, { version: 2, settings, entries: [
     shift(today - 2 * day, 9, { project: 'Acme', note: 'Hemligt' }), shift(today - day, 7, { project: 'Åre' })] })
