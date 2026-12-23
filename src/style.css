@@ -370,3 +370,10 @@ nav:empty { display: none }
 .choices { display: inline-flex; background: light-dark(#f0f3f9, #101a2b); padding: 4px; border-radius: 11px; gap: 3px }
 .settings .choices button { border: 0; background: none; box-shadow: none; min-height: 38px; color: var(--muted) }
 .settings .choices button[aria-pressed=true] { background: light-dark(#ffffff, #2a3a57); color: var(--blue); box-shadow: 0 1px 3px #162b4621 }
+.tools { display: flex; flex-wrap: wrap; column-gap: 20px }
+.settings .choices { margin-top: 10px }
+.settings .choices button { padding-inline: 13px }
+.settings .choices + .buttons { margin-top: 20px }
+.reminder { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 14px 22px; margin-bottom: 18px }
+.reminder p { margin: 0 }
+.reminder .plain { margin: 0 }

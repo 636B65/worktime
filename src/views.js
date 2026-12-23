@@ -55,6 +55,16 @@ function compactTime(ms) {
   return duration(ms)
 }
 
+// Suggest a backup two weeks after the first shift, then monthly if there is something new.
+function reminder({ entries, backedUp = 0, remindAt }, now) {
+  if (!entries.some(e => (e.end ?? now) > backedUp)) return ''
+  const due = remindAt ?? entries.reduce((first, e) => Math.min(first, e.start), now) + 14 * 24 * hour
+  if (now < due) return ''
+  const age = backedUp ? `Your last backup was ${Math.floor((now - backedUp) / (24 * hour))} days ago.` : 'You have not backed up your shifts yet.'
+  return `<section class="panel reminder"><p>${age} Your shifts only exist in this browser.</p>
+    <div class="buttons">${action('json','Download','Back up')}<button type="button" class="plain" data-action="later">Remind me in a week</button></div></section>`
+}
+
 function hero(state, days, now) {
   const running = state.entries.find(e => e.end === null)
   const rest = paused(running)
@@ -129,7 +139,7 @@ function rows(days, now, range, onlyLogged) {
       const edit = entry.end ? smallButton('edit', 'Pencil', 'Edit shift for ' + shortDate(d), `data-id="${escape(entry.id)}"`) :
         `<a class="icon" href="#overview" aria-label="View active shift">${icon('Timer')}</a>`
       return `<div class="row">
-        <div>${label}${entry.note ? `<div class="note">${escape(entry.note)}</div>` : ''}</div>
+        <div>${label}${entry.note ? `<div class="note" translate="no">${escape(entry.note)}</div>` : ''}</div>
         <span class="start">${start}</span><span class="stop-time">${stop}</span>
         <span class="rest">${escape(compactTime(rest + lunch))}${lunch ? '<small>Lunch deduction ' + escape(compactTime(lunch)) + '</small>' : ''}</span>
         <b>${escape(duration(work))}</b><div>${edit}</div></div>`
@@ -211,10 +221,17 @@ function about() {
     </div>`
 }
 
-function lockSettings(locked) {
+function choices(name, label, options, selected) {
+  return `<div class="choices" role="group" aria-label="${label}">${Object.entries(options).map(([id, text]) =>
+    `<button type="button" data-action="${name}" data-id="${id}" aria-pressed="${id === String(selected)}">${text}</button>`).join('')}</div>`
+}
+
+function lockSettings(locked, minutes) {
   return `<section class="panel">
       <h2>${icon('LockKeyhole',20)} App lock ${locked ? '<span class="badge active">On</span>' : ''}</h2>
-      ${locked ? `<p>Your shifts, notes and settings are encrypted in this browser. Worktime locks when you close or reload the page and after 15 minutes without activity. An active timer keeps counting while locked.</p>
+      ${locked ? `<p>Your shifts, notes and settings are encrypted in this browser. Worktime locks when you close or reload the page, and after a time without activity. An active timer keeps counting while locked.</p>
+      <h3>Lock after</h3>
+      ${choices('lock-after', 'Lock after', { 1: '1 min', 5: '5 min', 15: '15 min', 60: '1 h' }, minutes)}
       <div class="buttons">${action('lock-now','LockKeyhole','Lock now','primary')}${action('lock-change','Pencil','Change password')}${action('lock-off','LockKeyholeOpen','Turn off')}</div>`
     : `<p>Encrypt your shifts, notes and settings in this browser and require a password to open them. If you forget the password, you can only recover your data from a backup.</p>
       <div class="buttons">${action('lock-on','LockKeyhole','Turn on app lock')}</div>`}
@@ -227,12 +244,11 @@ function appearance(theme) {
   return `<section class="panel">
       <h2>${icon('Palette',20)} Appearance</h2>
       <p>Auto follows the setting on your device. The choice only applies to this browser.</p>
-      <div class="choices" role="group" aria-label="Theme">${Object.entries(themes).map(([id, label]) =>
-        `<button type="button" data-action="theme" data-id="${id}" aria-pressed="${id === theme}">${label}</button>`).join('')}</div>
+      ${choices('theme', 'Theme', themes, theme)}
     </section>`
 }
 
-function settings(s, locked, theme) {
+function settings({ settings: s, lockMinutes = 15, backedUp }, locked, theme) {
   return `<div class="settings">
     <form class="panel" id="settings">
       <h2>${icon('Timer',21)} Work schedule</h2>
@@ -252,13 +268,14 @@ function settings(s, locked, theme) {
       <h3>${icon('FileJson')} JSON</h3>
       <p>Back up all shifts, your timer and settings with an optional password. Restoring replaces your local data after confirmation.</p>
       <div class="buttons">${action('json','LockKeyhole','Back up')}${action('restore','Upload','Restore')}</div>
+      <p class="limits">${backedUp ? 'Last backup from this browser: ' + format(backedUp, {dateStyle:'long'}) : 'No backup has been downloaded from this browser.'}</p>
       <h3>${icon('FileSpreadsheet')} CSV</h3>
       <p>CSV files are not encrypted. Import adds completed shifts and recalculates lunch deductions. Shifts cannot overlap.</p>
       <div class="buttons">${action('csv','Download','Export')}${action('import','Upload','Import')}</div>
       <p class="limits">Import up to 12 MiB per file. The log holds up to 20,000 shifts or 8 MiB of records.</p>
       <input type="file" id="file" hidden>
     </section>
-    ${lockSettings(locked)}
+    ${lockSettings(locked, lockMinutes)}
     ${appearance(theme)}
     <section class="panel">
       <h2>${icon('Trash2',20)} Start over</h2>
@@ -268,7 +285,7 @@ function settings(s, locked, theme) {
   </div>`
 }
 
-export function view(state, days, now, {route, type, anchor}, locked, theme) {
+export function view(state, days, now, {route, type, anchor}, {locked, theme}) {
   const right = route === 'overview' ?
     `<div class="date">${icon('CalendarDays', 17)}${format(now, {dateStyle:'full'})}</div>`
     : route === 'log' ? action('add', 'Plus', 'Add time', 'primary') : ''
@@ -276,9 +293,9 @@ export function view(state, days, now, {route, type, anchor}, locked, theme) {
   let body
   if (route === 'log') body = log(days, now, range, true)
   else if (route === 'reports') body = reports(state, days, now, type, range)
-  else if (route === 'settings') body = settings(state.settings, locked, theme)
+  else if (route === 'settings') body = settings(state, locked, theme)
   else if (route === 'about') body = about()
-  else body = hero(state, days, now) + cards(state, days, now) + log(days, now, range)
+  else body = reminder(state, now) + hero(state, days, now) + cards(state, days, now) + log(days, now, range)
   return `<div class="heading"><h1>${routes[route][0]}</h1>${right}</div>${body}`
 }
 
@@ -294,18 +311,23 @@ export function modal(title, body, submit, danger = false) {
 const account = name => `<input type="text" name="username" autocomplete="username" value="${name}" readonly hidden>`
 const lockAccount = account('Worktime app lock')
 
+// Visible passwords must not reach spelling services or be changed by the keyboard.
+const secret = 'type="password" spellcheck="false" autocapitalize="none" autocorrect="off" maxlength="1024" required'
+const tool = (name, label) => `<button class="plain" type="button" data-action="${name}">${label}</button>`
+const show = tool('show', 'Show password')
+
 function newPassword(label) {
-  return `<label>${label}<input type="password" autocomplete="new-password" name="password" minlength="12" maxlength="1024" required></label>
-    <label>Confirm password<input type="password" autocomplete="new-password" name="confirm" maxlength="1024" required></label>`
+  return `<label>${label}<input ${secret} autocomplete="new-password" name="password" minlength="12"></label>
+    <label>Confirm password<input ${secret} autocomplete="new-password" name="confirm"></label>
+    <div class="tools">${show}${tool('suggest', 'Suggest a password')}</div>`
 }
 
-const currentPassword = label => `<label>${label}<input type="password" autocomplete="current-password" name="current"
-  maxlength="1024" required autofocus></label>`
+const currentPassword = label => `<label>${label}<input ${secret} autocomplete="current-password" name="current" autofocus></label>`
 
 export function lockForm(mode) {
   if (mode === 'remove') {
     return modal('Turn off app lock?', `<p>Your data will be stored without encryption in this browser.</p>
-      ${lockAccount}${currentPassword('Current password')}`, 'Turn off', true)
+      ${lockAccount}${currentPassword('Current password')}${show}`, 'Turn off', true)
   }
   if (mode === 'change') {
     return modal('Change password', lockAccount + currentPassword('Current password') + newPassword('New password'), 'Change password')
@@ -321,6 +343,15 @@ export function eraseForm(shifts) {
     <label>Type ERASE to confirm<input type="text" name="confirm" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" required></label>`, 'Erase everything', true)
 }
 
+export function damagedScreen() {
+  return `<section class="panel unlock" id="damaged">
+    <h1>Worktime could not read your data</h1>
+    <p>The data stored in this browser is damaged. Download a copy first, then erase it and restore your latest backup.</p>
+    <div class="buttons">${action('raw', 'Download', 'Download a copy')}</div>
+    <div class="tools">${tool('erase', 'Erase all data')}</div>
+  </section>`
+}
+
 export function lockScreen() {
   return `<form class="panel unlock" id="unlock">
     <h1>${icon('LockKeyhole', 26)} Worktime is locked</h1>
@@ -328,7 +359,7 @@ export function lockScreen() {
     ${lockAccount}${currentPassword('Password')}
     <div class="error" role="alert"></div>
     <div class="buttons"><button class="primary">${icon('LockKeyholeOpen')} Unlock</button></div>
-    <button class="plain" type="button" data-action="erase">Forgot your password?</button>
+    <div class="tools">${show}${tool('erase', 'Forgot your password?')}</div>
   </form>`
 }
 
@@ -337,10 +368,8 @@ export function passwordForm(create) {
     ? 'Choose at least 12 characters. Keep the password somewhere safe. Worktime cannot recover it.'
     : 'Enter the password used to create this backup. You can review the number of shifts before restoring.'
   const body = `<p>${hint}</p>${account('Worktime backup')}
-    <label>Backup password<input type="password" autocomplete="${create ? 'new' : 'current'}-password"
-      name="password" minlength="${create ? 12 : 1}" maxlength="1024" required autofocus></label>
-    ${create ? `<label>Confirm password<input type="password" name="confirm" autocomplete="new-password" maxlength="1024" required></label>
-      <button class="plain" data-action="plain" type="button">Download without encryption</button>` : ''}`
+    ${create ? newPassword('Backup password') + tool('plain', 'Download without encryption') : `<label>Backup password<input ${secret}
+      autocomplete="current-password" name="password" autofocus></label>${show}`}`
   return modal(create ? 'Back up your data' : 'Unlock backup', body, create ? 'Encrypt and save' : 'Unlock')
 }
 
@@ -358,7 +387,7 @@ export function editor(entry, date, now, settings) {
     </fieldset>
     <label>Break (minutes)<input type="number" name="rest" required min="0" value="${rest}"></label>
     ${settings.autoLunch ? '<p>Automatic lunch deduction is on. Enter only breaks you have already taken.</p>' : ''}
-    <label>Note (optional)<input name="note" type="text" maxlength="${maxNote}" value="${escape(entry?.note ?? '')}"></label>
+    <label>Note (optional)<input name="note" type="text" autocomplete="off" spellcheck="false" translate="no" maxlength="${maxNote}" value="${escape(entry?.note ?? '')}"></label>
     ${entry ? action('delete','Trash2','Delete shift','remove') : ''}`
   return modal(entry ? 'Edit shift' : 'Add time', fields, 'Save shift')
 }

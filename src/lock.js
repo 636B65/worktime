@@ -1,13 +1,12 @@
 import { deriveKey } from './backup.js'
+import { checkNewPassword } from './password.js'
 
 const encoder = new TextEncoder()
 // Tie the ciphertext to its purpose and revision so stored fields can't be mixed.
 const additionalData = revision => encoder.encode('worktime-local:v1:' + revision)
 
-export const minPassword = 12
-
 export async function newKey(password) {
-  if (password.length < minPassword) throw Error('Use at least 12 characters.')
+  checkNewPassword(password)
   const salt = crypto.getRandomValues(new Uint8Array(16))
   return { salt, key: await deriveKey(password.normalize('NFC'), salt) }
 }

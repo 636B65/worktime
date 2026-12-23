@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { decryptBackup, encryptBackup, isEncrypted } from '../src/backup.js'
-import { checkLogSize, checkSize, exportCsv, importBackup, importCsv, maxEntries, maxFileBytes, maxNote, validateBackup } from '../src/transfer.js'
-import { defaults, minute } from '../src/time.js'
+import { checkLogSize, checkSize, exportCsv, importBackup, importCsv, maxEntries, maxFileBytes, maxNote, validateBackup, readable } from '../src/transfer.js'
+import { defaults, minute, punch } from '../src/time.js'
+import { checkNewPassword, suggestPassword } from '../src/password.js'
 import { licenseHtml, licenseText, packages } from '../scripts/licenses.js'
 
 const now = Date.UTC(2026, 9, 15)
@@ -71,6 +72,49 @@ test('CSV exports neutralize formulas in every possible cell and restore the exa
     assert.ok(csv.includes(safe.replaceAll('"', '""')), JSON.stringify(note))
     assert.equal(importCsv(csv, [], now)[0].note, note)
   }
+})
+
+test('stored records open unless they are damaged', () => {
+  const state = { version: 1, revision: 3, settings: defaults, entries: [shift] }
+  // Imports reject these, but they can exist after a clock change and must still open.
+  const instant = { ...shift, end: shift.start }
+  const future = { ...shift, start: now + 864e5, end: null }
+  assert.equal(readable(state), true)
+  assert.equal(readable({ ...state, entries: [instant, future] }), true)
+  for (const bad of [null, 'x', {}, { ...state, entries: null }, { ...state, entries: [null] }, { ...state, settings: null },
+    { ...state, revision: '3' }, { ...state, entries: [{ ...shift, start: 'x' }] }, { ...state, entries: [{ ...shift, end: 8e15 }] },
+    { ...state, entries: [{ ...shift, breaks: [null] }] }, { ...state, entries: [{ ...shift, note: undefined }] }]) {
+    assert.equal(readable(bad), false, JSON.stringify(bad))
+  }
+})
+
+test('new passwords reject easy guesses and accept phrases and suggestions', () => {
+  for (const weak of ['short', 'aaaaaaaaaaaa', '123456789012', '199001011234', 'worktimeworktime', 'Password1234', 'lösenord12345', 'abcabcabcabc', 'qwerty987654']) {
+    assert.throws(() => checkNewPassword(weak), /12 characters|easy to guess/, weak)
+  }
+  for (const good of ['correct horse battery', 'blåbär cykel torsdag', 'x7#kQ!2mZp9&']) checkNewPassword(good)
+  const suggestions = Array.from({ length: 200 }, suggestPassword)
+  assert.equal(new Set(suggestions).size, 200)
+  for (const text of suggestions) {
+    assert.match(text, /^([a-hjkmnp-z2-9]{4}-){4}[a-hjkmnp-z2-9]{4}$/)
+    checkNewPassword(text)
+  }
+})
+
+test('notes with random control characters survive a CSV round trip', () => {
+  let seed = 1337
+  const random = max => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % max
+  const chars = ['=', '+', '-', '@', '\t', '\r', '\n', ';', ',', '"', "'", ' ', 'å', '\uFEFF', '＝', '\u2028', '\0']
+  for (let i = 0; i < 2000; i++) {
+    const note = Array.from({ length: 1 + random(8) }, () => chars[random(chars.length)]).join('')
+    const csv = exportCsv({ entries: [{ ...shift, note }], settings: defaults }, now)
+    assert.equal(importCsv(csv, [], now)[0].note, note, JSON.stringify(note))
+  }
+})
+
+test('a shift that starts and stops at once can still be restored from a backup', () => {
+  const entries = punch(punch([], 'start', now - 1000, 'a'), 'stop', now - 1000)
+  assert.equal(validateBackup({ ...data, entries }, now).entries.length, 1)
 })
 
 test('check file size and record limits before replacing a time log', () => {

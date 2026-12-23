@@ -27,10 +27,19 @@ const timestamp = n => Number.isInteger(n) && inRange(n, 0, Date.UTC(9999, 0))
 
 export function validSettings(s) {
   return hasOnly(s, ['autoLunch', 'dailyHours', 'lunchAfter', 'lunchMinutes']) &&
-    typeof s.autoLunch === 'boolean' && Number.isInteger(s.dailyHours * 4) &&
-    Number.isInteger(s.lunchAfter * 4) && Number.isInteger(s.lunchMinutes) &&
-    inRange(s.dailyHours, 0, 24) && inRange(s.lunchMinutes, 1, 720) &&
-    inRange(s.lunchAfter, 0, 24)
+    typeof s.autoLunch === 'boolean' && inRange(s.dailyHours, 0, 24) &&
+    inRange(s.lunchMinutes, 1, 720) && inRange(s.lunchAfter, 0, 24) &&
+    Number.isInteger(s.dailyHours * 4) && Number.isInteger(s.lunchAfter * 4) && Number.isInteger(s.lunchMinutes)
+}
+
+// Checks only what the app needs to open stored records. The rules for imported files are
+// stricter, and applying them here could shut people out from shifts they already have.
+export function readable(state) {
+  const times = item => item !== null && typeof item === 'object' &&
+    timestamp(item.start) && (item.end == null || timestamp(item.end))
+  return Number.isInteger(state?.revision) && validSettings(state.settings) && Array.isArray(state.entries) &&
+    state.entries.every(e => times(e) && typeof e.id === 'string' && typeof e.note === 'string' &&
+      Array.isArray(e.breaks) && e.breaks.every(times))
 }
 
 function checkEntries(entries, now) {
