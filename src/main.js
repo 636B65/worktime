@@ -48,7 +48,20 @@ function render() {
   const now = Date.now()
   lastRender = now
   const days = ledger(state.entries, state.settings, now)
-  main.innerHTML = html.createHTML(view(state, days, now, page, isProtected()))
+  main.innerHTML = html.createHTML(view(state, days, now, page, isProtected(), currentTheme()))
+}
+
+// Kept outside the time log so the lock screen can use it. It is not part of backups.
+const currentTheme = () => document.documentElement.dataset.theme ?? 'auto'
+
+function setTheme(theme) {
+  if (theme === 'auto') localStorage.removeItem('worktime-theme')
+  else localStorage.setItem('worktime-theme', theme)
+  window.dispatchEvent(new Event('worktime-theme'))
+  // Update in place to keep unsaved settings.
+  for (const button of main.querySelectorAll('[data-action="theme"]')) {
+    button.setAttribute('aria-pressed', button.dataset.id === theme)
+  }
 }
 
 function navigate() {
@@ -137,6 +150,7 @@ function confirmErase() {
     page.anchor = Date.now()
     dialog.close()
     render()
+    setTheme('auto')
     notify('All data erased')
   })
 }
@@ -316,6 +330,7 @@ document.addEventListener('click', async event => {
         lock()
         break
       case 'erase': confirmErase(); break
+      case 'theme': setTheme(id); break
       case 'plain':
         download(snapshot(), 'json')
         dialog.close()

@@ -51,6 +51,10 @@ Open the URL printed by Vite. To test on a phone on the same trusted network, ru
 
 Automatic lunch deduction is off by default. When enabled, it initially deducts 30 minutes once the day’s combined shifts exceed five hours. Recorded breaks count towards that deduction. For example, a 20-minute break leaves only 10 minutes to deduct. You can change both the threshold and the lunch duration. Settings apply to past shifts too.
 
+## Appearance
+
+Worktime follows the light or dark setting on your device. To choose yourself, select **Light** or **Dark** under **Settings → Appearance**. The choice is stored in this browser and is not part of backups.
+
 ## App lock
 
 Turn on **Settings → App lock** to encrypt shifts, notes and settings in this browser with a password of at least 12 characters. Worktime then locks when you close or reload the page, after 15 minutes without activity, or when you choose **Lock now**, which locks every open tab. An active timer keeps counting while locked, but you must unlock to take a break or clock out. Unsaved text in an open form is discarded when the app locks.
