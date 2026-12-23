@@ -21,7 +21,12 @@
       "type": "required_status_checks",
       "parameters": {
         "strict_required_status_checks_policy": true,
-        "required_status_checks": [{"context": "Test and build", "integration_id": 15368}]
+        "required_status_checks": [
+          {"context": "Test and build", "integration_id": 15368},
+          {"context": "Browser tests (chromium)", "integration_id": 15368},
+          {"context": "Browser tests (firefox)", "integration_id": 15368},
+          {"context": "Browser tests (webkit)", "integration_id": 15368}
+        ]
       }
     },
     {

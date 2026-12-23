@@ -1,11 +1,18 @@
 import {
-  checkPassword, DamagedData, erase, forgetKey, isProtected, keepStorage, load, protect, read, unlock, unprotect, write
+  addPasskey, checkPassword, DamagedData, erase, forgetKey, isProtected, keepStorage, load, NewerData, protect, read,
+  removePasskey, storedPasskey, unlock, unlockWithPasskey, unprotect, write
 } from './storage.js'
-import { clock, dateKey, dayStart, ledger, minute, newId, period, punch, timer, validate } from './time.js'
+import {
+  changeWeek, clock, dateKey, dayStart, ledger, minute, newId, period, projectName, projectNames, punch, timer, validate, weekOn
+} from './time.js'
+import { createPasskey, forgetPasskey, passkeysAvailable, usePasskey } from './passkey.js'
+import { timeReport } from './report.js'
 import { suggestPassword } from './password.js'
 import { decryptBackup, encryptBackup, isEncrypted } from './backup.js'
-import { checkLogSize, checkSize, exportCsv, importBackup, importCsv, maxBreaks, maxEntries, validateBackup, validSettings } from './transfer.js'
-import { damagedScreen, editor, eraseForm, lockForm, lockScreen, modal, nav, passwordForm, view } from './views.js'
+import { checkLogSize, checkSize, exportCsv, importBackup, importCsv, maxBreaks, maxEntries, validateBackup, validSettings, validWeek } from './transfer.js'
+import {
+  damagedScreen, editor, eraseForm, hoursForm, lockForm, lockScreen, modal, nav, passkeyForm, passwordForm, periodName, projectForm, renameForm, reportForm, view
+} from './views.js'
 
 const main = document.querySelector('main')
 const menu = document.querySelector('nav')
@@ -13,15 +20,22 @@ const dialog = document.querySelector('dialog')
 const toast = document.querySelector('#toast')
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('worktime') : null
 // The only Trusted Types policy the page's CSP allows. Escape user data in views.js.
-const html = globalThis.trustedTypes?.createPolicy('worktime', { createHTML: text => text }) ??
-  { createHTML: text => text }
+const rules = {
+  createHTML: text => text,
+  createScriptURL: url => {
+    if (url !== './sw.js') throw TypeError('Unexpected script')
+    return url
+  },
+}
+const html = globalThis.trustedTypes?.createPolicy('worktime', rules) ?? rules
 const routeNames = ['overview', 'reports', 'log', 'settings', 'about']
 const periodTypes = ['week', 'month', 'year']
 const day = 24 * 60 * minute
 // The state is null while the app is locked.
 let state = null
-let page, lastRender, onSubmit, editing, noticeTimeout
+let page, lastRender, onSubmit, editing, noticeTimeout, installPrompt
 let lastActive = Date.now()
+let allDays = null
 
 function notify(message) {
   toast.textContent = message
@@ -32,7 +46,7 @@ function notify(message) {
 function fail(error) {
   // Only errors thrown by Worktime have messages meant for people.
   const message = error instanceof DOMException ? 'Could not save your changes. Check the available space and storage permissions in your browser.'
-    : error.constructor === Error || error instanceof DamagedData ? error.message : 'Something went wrong. Check the file or reload the page.'
+    : error.constructor === Error || error instanceof DamagedData || error instanceof NewerData ? error.message : 'Something went wrong. Check the file or reload the page.'
   const place = (dialog.open ? dialog : main).querySelector('.error')
   if (place) place.textContent = message
   else notify(message)
@@ -45,13 +59,16 @@ function render() {
     menu.dataset.route = shown
   }
   if (!state) {
-    if (!main.querySelector('#unlock')) main.innerHTML = html.createHTML(lockScreen())
+    if (!main.querySelector('#unlock')) main.innerHTML = html.createHTML(lockScreen(storedPasskey()))
     return
   }
   const now = Date.now()
   lastRender = now
   const days = ledger(state.entries, state.settings, now)
-  main.innerHTML = html.createHTML(view(state, days, now, page, { locked: isProtected(), theme: currentTheme() }))
+  main.innerHTML = html.createHTML(view(state, days, now, page, {
+    locked: isProtected(), theme: currentTheme(), passkey: { available: passkeysAvailable(), stored: storedPasskey() },
+    install: { installed: matchMedia('(display-mode: standalone)').matches, prompt: installPrompt },
+  }))
 }
 
 // Kept outside the time log so the lock screen can use it. It is not part of backups.
@@ -115,6 +132,7 @@ function lock() {
   forgetKey()
   state = null
   onSubmit = null
+  allDays = null
   editing = null
   dialog.close()
   dialog.replaceChildren()
@@ -127,20 +145,47 @@ function lockWhenIdle() {
 }
 
 function setUpLock(change) {
-  openModal(lockForm(change ? 'change' : 'create'), async form => {
+  const passkey = storedPasskey()
+  openModal(lockForm(change ? 'change' : 'create', passkey), async form => {
     const { current, password, confirm } = form.elements
     if (password.value !== confirm.value) throw Error('The passwords do not match.')
     if (change) await checkPassword(current.value)
     if (!form.isConnected || !dialog.open) return
     await save({}, change ? 'Password changed' : 'App lock is on', value => protect(value, password.value))
+    if (passkey) forgetPasskey(passkey.credential)
   })
+}
+
+// Ask for the password first. Browsers only open the passkey dialog shortly after a click.
+function setUpPasskey() {
+  openModal(passkeyForm(false), async form => {
+    const access = await checkPassword(form.elements.current.value)
+    if (!form.isConnected || !dialog.open) return
+    let created
+    openModal(passkeyForm(true), async () => {
+      created ??= await createPasskey()
+      const secret = created.secret ?? await usePasskey(created)
+      if (!dialog.open) return
+      await save({}, 'Passkey is set up', value => addPasskey(value, access, { ...created, secret }))
+      access.raw.fill(0)
+    })
+  })
+}
+
+function opened(value) {
+  lastActive = Date.now()
+  state = value
+  page.anchor = lastActive
+  render()
 }
 
 function removeLock() {
   openModal(lockForm('remove'), async form => {
     await checkPassword(form.elements.current.value)
     if (!form.isConnected || !dialog.open) return
+    const passkey = storedPasskey()
     await save({}, 'App lock is off', unprotect)
+    if (passkey) forgetPasskey(passkey.credential)
   })
 }
 
@@ -148,8 +193,10 @@ function confirmErase() {
   // The number of shifts is unknown while the app is locked.
   openModal(eraseForm(state && shiftCount(state.entries.length)), async form => {
     if (form.elements.confirm.value.trim().toUpperCase() !== 'ERASE') throw Error('Type ERASE to confirm.')
+    const passkey = storedPasskey()
     state = await erase()
     channel?.postMessage('changed')
+    if (passkey) forgetPasskey(passkey.credential)
     // The app never started if the stored data was damaged.
     if (main.querySelector('#damaged')) return location.reload()
     page.anchor = Date.now()
@@ -160,6 +207,79 @@ function confirmErase() {
   })
 }
 
+// Store no empty name, so shifts without a project look the same as in older backups.
+function setProject(entry, text) {
+  const name = projectName(text, projectNames(state.entries))
+  if (name) entry.project = name
+  else delete entry.project
+}
+
+function chooseProject() {
+  const running = state.entries.find(e => e.end === null)
+  openModal(projectForm(running, state.entries), async form => {
+    const updated = { ...running }
+    setProject(updated, form.elements.project.value)
+    const entries = state.entries.map(e => e.id === updated.id ? updated : e)
+    checkLogSize(entries)
+    await save({ entries })
+  })
+}
+
+function renameProject(name) {
+  const count = state.entries.filter(e => e.project === name).length
+  openModal(renameForm(name, shiftCount(count)), async form => {
+    // A different spelling of the same name is a real change, so leave the old one out.
+    const next = projectName(form.elements.project.value, projectNames(state.entries).filter(other => other !== name))
+    const entries = state.entries.map(({ project, ...e }) => {
+      const kept = project === name ? next : project
+      return kept ? { ...e, project: kept } : e
+    })
+    checkLogSize(entries)
+    await save({ entries }, next ? 'Project renamed' : 'Project removed')
+  })
+}
+
+function startReport() {
+  const range = period(page.anchor, page.type)
+  const label = periodName(page.type, range)
+  const projects = projectNames(state.entries)
+  openModal(reportForm(label, state.reportName ?? '', projects), async form => {
+    const { name, project, notes } = form.elements
+    const choice = project?.value ?? 'all'
+    const { pdf, complete } = timeReport({
+      entries: state.entries, settings: state.settings, range, label, name: name.value.trim(), notes: notes.checked, now: Date.now(),
+      project: choice === 'all' ? null : choice === 'none' ? '' : projects[choice],
+    })
+    // The writer only produces single-byte characters.
+    download(Uint8Array.from(pdf, char => char.charCodeAt(0)), 'pdf', `worktime-${dateKey(range.from)}`)
+    dialog.close()
+    if (name.value.trim() !== (state.reportName ?? '')) await save({ reportName: name.value.trim() })
+    notify(complete ? 'Report downloaded' : 'Report downloaded. Some characters are not available in the PDF.')
+  })
+}
+
+function saveSettings(form) {
+  const fields = form.elements
+  const week = Array.from({ length: 7 }, (_, i) => Math.round(fields['day' + i].valueAsNumber * 60))
+  const settings = {
+    ...state.settings, autoLunch: fields.autoLunch.checked,
+    lunchMinutes: fields.lunchMinutes.valueAsNumber, lunchAfter: fields.lunchAfter.valueAsNumber,
+    balanceFrom: fields.balanceFrom.value, balanceMinutes: Math.round(fields.opening.valueAsNumber * 60),
+  }
+  if (!validWeek(week) || !validSettings(settings)) throw Error('Check your hours, flex balance and lunch settings.')
+  const store = from => {
+    const updated = { ...settings, schedule: changeWeek(settings.schedule, week, from) }
+    if (!validSettings(updated)) throw Error('You have changed your hours too many times. Choose All days.')
+    return save({ settings: updated }, 'Settings saved')
+  }
+  const today = dateKey(Date.now())
+  if (weekOn(Date.now(), settings).join() === week.join()) return save({ settings }, 'Settings saved')
+  // Without earlier shifts there is nothing to keep.
+  if (!state.entries.some(e => dateKey(e.start) < today)) return store('')
+  openModal(hoursForm(), () => store(today))
+  allDays = () => store('')
+}
+
 function requireShiftSpace() {
   if (state.entries.length >= maxEntries) throw Error('A time log can contain up to 20,000 shifts.')
 }
@@ -167,7 +287,7 @@ function requireShiftSpace() {
 function edit(entry, date) {
   if (!entry) requireShiftSpace()
   editing = entry
-  openModal(editor(entry, date, Date.now(), state.settings), async form => {
+  openModal(editor(entry, date, Date.now(), state), async form => {
     const values = new FormData(form)
     const start = +new Date(values.get('startDate') + 'T' + values.get('start'))
     const end = +new Date(values.get('endDate') + 'T' + values.get('end'))
@@ -179,6 +299,7 @@ function edit(entry, date) {
       ...(unchanged ? entry : { id: entry?.id ?? newId(), start, end, breaks: [], deduction: rest }),
       note: values.get('note').trim()
     }
+    setProject(updated, values.get('project'))
     if (!unchanged && (dateKey(start) !== values.get('startDate') || dateKey(end) !== values.get('endDate') ||
         clock(start) !== values.get('start') || clock(end) !== values.get('end'))) {
       throw Error('This time does not exist in your time zone. Check the date and time.')
@@ -219,12 +340,12 @@ function showPasswords(form, visible) {
   if (button) button.textContent = visible ? 'Hide password' : 'Show password'
 }
 
-function download(text, extension) {
-  const type = extension === 'csv' ? 'text/csv;charset=utf-8' : 'application/json'
-  const blob = new Blob([text], {type})
+function download(content, extension, name = `worktime-${dateKey(Date.now())}`) {
+  const type = { csv: 'text/csv;charset=utf-8', pdf: 'application/pdf' }[extension] ?? 'application/json'
+  const blob = new Blob([content], {type})
   checkSize(blob.size)
   const link = document.createElement('a')
-  link.download = `worktime-${dateKey(Date.now())}.${extension}`
+  link.download = `${name}.${extension}`
   link.href = URL.createObjectURL(blob)
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
@@ -307,7 +428,7 @@ document.addEventListener('input', event => {
 
 document.addEventListener('change', event => {
   const input = event.target
-  if (input.name === 'autoLunch') input.form.querySelector('fieldset').disabled = !input.checked
+  if (input.name === 'autoLunch') input.form.querySelector('#lunch').disabled = !input.checked
   if (input.id === 'file') loadFile(input).catch(error =>
     fail(error instanceof SyntaxError ? Error('Could not read the file. Check its format.') : error))
 })
@@ -352,6 +473,28 @@ document.addEventListener('click', async event => {
         lock()
         break
       case 'erase': confirmErase(); break
+      case 'passkey-on': setUpPasskey(); break
+      case 'passkey-off': {
+        const { credential } = storedPasskey()
+        await save({}, 'Passkey removed', removePasskey)
+        forgetPasskey(credential)
+        break
+      }
+      case 'passkey-use':
+        button.disabled = true
+        opened(await unlockWithPasskey(await usePasskey(storedPasskey())))
+        break
+      case 'project': chooseProject(); break
+      case 'rename': renameProject(id); break
+      case 'report': startReport(); break
+      case 'hours-all': await allDays(); break
+      case 'install': {
+        const prompt = installPrompt
+        installPrompt = null
+        await prompt?.prompt()
+        render()
+        break
+      }
       case 'lock-after':
         await save({ lockMinutes: Number(id) })
         main.querySelector(`[data-action="lock-after"][data-id="${id}"]`)?.focus({ preventScroll: true })
@@ -395,22 +538,8 @@ document.addEventListener('submit', async event => {
   showPasswords(form, false)
   try {
     if (form.id === 'modal') await onSubmit(form)
-    if (form.id === 'unlock') {
-      const opened = await unlock(form.elements.current.value)
-      lastActive = Date.now()
-      state = opened
-      page.anchor = lastActive
-      render()
-    }
-    if (form.id === 'settings') {
-      const fields = form.elements
-      const settings = {
-        dailyHours: fields.dailyHours.valueAsNumber, autoLunch: fields.autoLunch.checked,
-        lunchMinutes: fields.lunchMinutes.valueAsNumber, lunchAfter: fields.lunchAfter.valueAsNumber
-      }
-      if (!validSettings(settings)) throw Error('Check your work target and lunch settings.')
-      await save({settings}, 'Settings saved')
-    }
+    if (form.id === 'unlock') opened(await unlock(form.elements.current.value))
+    if (form.id === 'settings') await saveSettings(form)
   } catch (error) { fail(error) }
   finally { if (button) button.disabled = false }
 })
@@ -486,5 +615,17 @@ if (window.top !== window.self) {
 } else read().then(start).catch(error => {
   console.error(error)
   if (error instanceof DamagedData) main.innerHTML = html.createHTML(damagedScreen())
+  else if (error instanceof NewerData) main.textContent = error.message
   else main.textContent = 'Could not open Worktime. Allow site storage in your browser and reload the page.'
 })
+
+// Chromium offers its own install dialog. Other browsers use the steps in the settings.
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault()
+  installPrompt = event
+})
+
+// Keeps a copy of the app for offline use. It never stores shifts.
+if (import.meta.env.PROD && window.top === window.self && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register(html.createScriptURL('./sw.js')).catch(console.error)
+}

@@ -1,17 +1,17 @@
-import { maxNote } from './transfer.js'
+import { maxNote, maxProject } from './transfer.js'
 import {
   createElement, LayoutGrid, ListClock, ChartNoAxesColumn, Settings, CalendarDays, CalendarRange,
   ChevronLeft, ChevronRight, Play, Square, Coffee, Plus, Pencil, X, Trash2,
-  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson, Info, ShieldCheck, ExternalLink, BookOpen, LockKeyhole, LockKeyholeOpen, Palette,
+  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson, Info, ShieldCheck, ExternalLink, BookOpen, LockKeyhole, LockKeyholeOpen, Palette, Scale, FileText, Tag, Fingerprint, Smartphone,
 } from 'lucide'
 import {
-  clock, dateKey, dayStart, daysBetween, duration, hour, measure, minute, monthStart, paused,
-  period, summary, timer, weekNumber
+  balance, balanceStart, clock, dateKey, dayStart, daysBetween, duration, hour, measure, minute, monthStart, paused, fromKey,
+  period, projectNames, projectTotals, signed, summary, timer, totalBalance, weekNumber, weekOn
 } from './time.js'
 
 const icons = { LayoutGrid, ListClock, ChartNoAxesColumn, Settings, CalendarDays, CalendarRange,
   ChevronLeft, ChevronRight, Play, Square, Coffee, Plus, Pencil, X, Trash2,
-  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson, Info, ShieldCheck, ExternalLink, BookOpen, LockKeyhole, LockKeyholeOpen, Palette }
+  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson, Info, ShieldCheck, ExternalLink, BookOpen, LockKeyhole, LockKeyholeOpen, Palette, Scale, FileText, Tag, Fingerprint, Smartphone }
 export function icon(name, size = 18) {
   return createElement(icons[name], { width: size, height: size, 'aria-hidden': 'true' }).outerHTML
 }
@@ -77,12 +77,14 @@ function hero(state, days, now) {
   const details = []
   if (running) details.push('Since ' + clock(running.start))
   if (today?.rest || rest) details.push('Break ' + compactTime(today?.rest ?? 0))
+  const project = running ? `<button type="button" class="plain project" data-action="project">${icon('Tag', 15)}<span translate="no">${escape(running.project ?? 'Set project')}</span></button>` : ''
   if (today?.lunch) details.push('Lunch deduction ' + compactTime(today.lunch))
   return `<section class="hero">
     <div class="hero-label">Hours today <span class="badge ${rest ? 'paused' : running ? 'active' : ''}">${status}</span></div>
     <div class="timer" role="timer">${timer(today?.work ?? 0)}</div>
     <div class="buttons">${controls}</div>
     ${details.length ? `<div class="details">${escape(details.join(' · '))}</div>` : ''}
+    ${project}
   </section>`
 }
 
@@ -102,15 +104,32 @@ function cards(state, days, now) {
       <span>of ${+(goal/hour).toFixed(2)} h</span></div>
       ${progress(work, goal)}
     </a>`
-  }).join('')}</div>`
+  }).join('')}${balanceCard(state, days, now)}</div>`
 }
+
+function balanceCard({ entries, settings }, days, now) {
+  const total = totalBalance(days, settings, balanceStart(entries, settings), Infinity, now)
+  const [h, m] = signed(total).split(':')
+  return `<a class="card panel balance" href="#reports/year">
+    <div class="card-title"><span class="color-icon">${icon('Scale', 20)}</span>Flex balance${icon('ChevronRight', 17)}</div>
+    <div class="metric"><strong>${h}<small> h</small> ${+m}<small> min</small></strong><span>through yesterday</span></div>
+  </a>`
+}
+
+export function periodName(type, { from, to }) {
+  const year = new Date(from).getFullYear()
+  if (type === 'week') return `Week ${weekNumber(from)}, ${shortDate(from)} – ${shortDate(dayStart(to, -1))} ${new Date(dayStart(to, -1)).getFullYear()}`
+  return type === 'month' ? monthName(from) + ' ' + year : String(year)
+}
+
+const projectLabel = name => `<div class="project-name" translate="no">${icon('Tag', 13)}${escape(name)}</div>`
 
 function selector(type, range, now) {
   const { from, to } = range
   const year = new Date(from).getFullYear()
   const dates = shortDate(from) + ' – ' + shortDate(dayStart(to, -1))
   const label = type === 'week' ? `Week ${weekNumber(from)}<span>${dates}${year !== new Date(now).getFullYear() ? ' ' + year : ''}</span>`
-    : type === 'month' ? monthName(from) + ' ' + year : year
+    : periodName(type, range)
   const unit = labels[type].toLowerCase()
   return `<div class="selector">${smallButton('prev','ChevronLeft','Previous ' + unit)}
     <button class="range" data-action="today" title="Go to current period">${label}</button>
@@ -139,7 +158,7 @@ function rows(days, now, range, onlyLogged) {
       const edit = entry.end ? smallButton('edit', 'Pencil', 'Edit shift for ' + shortDate(d), `data-id="${escape(entry.id)}"`) :
         `<a class="icon" href="#overview" aria-label="View active shift">${icon('Timer')}</a>`
       return `<div class="row">
-        <div>${label}${entry.note ? `<div class="note" translate="no">${escape(entry.note)}</div>` : ''}</div>
+        <div>${label}${entry.project ? projectLabel(entry.project) : ''}${entry.note ? `<div class="note" translate="no">${escape(entry.note)}</div>` : ''}</div>
         <span class="start">${start}</span><span class="stop-time">${stop}</span>
         <span class="rest">${escape(compactTime(rest + lunch))}${lunch ? '<small>Lunch deduction ' + escape(compactTime(lunch)) + '</small>' : ''}</span>
         <b>${escape(duration(work))}</b><div>${edit}</div></div>`
@@ -162,13 +181,18 @@ function log(days, now, range, full = false) {
 function reports(state, days, now, type, range) {
   const total = summary(days, state.settings, range)
   const diff = total.goal - total.work
+  const start = balanceStart(state.entries, state.settings)
   const groups = type === 'year' ? Array.from({length: 12}, (_, i) => monthStart(range.from, i)) : daysBetween(range.from, range.to)
   const body = groups.map(d => {
     const isMonth = type === 'year'
-    const part = summary(days, state.settings, {from: d, to: isMonth ? monthStart(d, 1) : dayStart(d, 1)})
+    const span = {from: d, to: isMonth ? monthStart(d, 1) : dayStart(d, 1)}
+    const part = summary(days, state.settings, span)
+    const change = balance(days, state.settings, start, span, now)
+    const difference = change === null ? '–' : signed(change)
     return `<div class="report-row">${isMonth ? '<b>' + monthName(d) + '</b>' : dateLabel(d, now)}
-      <span>${escape(compactTime(part.rest + part.lunch))}</span><span>${compactTime(part.goal)}</span>
-      <b>${escape(compactTime(part.work))}</b></div>`
+      ${isMonth ? '' : `<span>${escape(compactTime(part.rest + part.lunch))}</span>`}<span>${compactTime(part.goal)}</span>
+      <b>${escape(compactTime(part.work))}</b><span>${difference}</span>
+      ${isMonth ? `<b>${change === null ? '–' : signed(totalBalance(days, state.settings, start, span.to, now))}</b>` : ''}</div>`
   }).join('')
   return `<section class="panel report ${type}">
     <div class="panel-head"><div class="tabs">${Object.entries(labels).map(([key, label]) =>
@@ -179,8 +203,19 @@ function reports(state, days, now, type, range) {
       ${progress(total.work, total.goal)}
       <div>${escape(duration(Math.abs(diff)))} ${diff < 0 ? 'over target' : 'left to reach target'} · Breaks ${escape(compactTime(total.rest))} · Automatic lunch deduction ${escape(compactTime(total.lunch))}</div>
     </div>
-    <div class="report-row columns"><span>${type === 'year' ? 'Month' : 'Day'}</span><span>All breaks</span><span>Target</span><span>Time worked</span></div>
-    ${body}</section>`
+    <div class="report-row columns"><span>${type === 'year' ? 'Month' : 'Day'}</span>${type === 'year' ? '' : '<span>All breaks</span>'}<span>Target</span><span>Time worked</span><span>Difference</span>${type === 'year' ? '<span>Balance</span>' : ''}</div>
+    ${body}</section>${projectReport(days, range)}`
+}
+
+function projectReport(days, range) {
+  const totals = projectTotals(days, range)
+  if (!totals.some(([name]) => name)) return ''
+  const all = totals.reduce((sum, [, work]) => sum + work, 0)
+  return `<section class="panel report projects year">
+    <div class="panel-head"><h2>Projects</h2></div>
+    ${totals.map(([name, work]) => `<div class="report-row"><div><b translate="no">${escape(name || 'No project')}</b>${progress(work, all)}</div>
+      <b>${escape(compactTime(work))}</b><div>${name ? smallButton('rename', 'Pencil', 'Rename project', `data-id="${escape(name)}"`) : ''}</div></div>`).join('')}
+  </section>`
 }
 
 function about() {
@@ -226,13 +261,22 @@ function choices(name, label, options, selected) {
     `<button type="button" data-action="${name}" data-id="${id}" aria-pressed="${id === String(selected)}">${text}</button>`).join('')}</div>`
 }
 
-function lockSettings(locked, minutes) {
+function passkeySettings({ available, stored }) {
+  if (!available && !stored) return ''
+  return `<h3>${icon('Fingerprint')} Face ID or fingerprint</h3>
+      <p>${stored ? 'You can unlock Worktime with a passkey on this device. Your password still works.' : 'Unlock with a passkey instead of typing your password. Your password still works.'}
+      Anyone who can use passkeys on this device, for example with its passcode, can open Worktime.</p>
+      <div class="buttons">${stored ? action('passkey-off', 'Trash2', 'Remove passkey') : action('passkey-on', 'Fingerprint', 'Set up passkey')}</div>`
+}
+
+function lockSettings(locked, minutes, passkey) {
   return `<section class="panel">
       <h2>${icon('LockKeyhole',20)} App lock ${locked ? '<span class="badge active">On</span>' : ''}</h2>
       ${locked ? `<p>Your shifts, notes and settings are encrypted in this browser. Worktime locks when you close or reload the page, and after a time without activity. An active timer keeps counting while locked.</p>
       <h3>Lock after</h3>
       ${choices('lock-after', 'Lock after', { 1: '1 min', 5: '5 min', 15: '15 min', 60: '1 h' }, minutes)}
-      <div class="buttons">${action('lock-now','LockKeyhole','Lock now','primary')}${action('lock-change','Pencil','Change password')}${action('lock-off','LockKeyholeOpen','Turn off')}</div>`
+      <div class="buttons">${action('lock-now','LockKeyhole','Lock now','primary')}${action('lock-change','Pencil','Change password')}${action('lock-off','LockKeyholeOpen','Turn off')}</div>
+      ${passkeySettings(passkey)}`
     : `<p>Encrypt your shifts, notes and settings in this browser and require a password to open them. If you forget the password, you can only recover your data from a backup.</p>
       <div class="buttons">${action('lock-on','LockKeyhole','Turn on app lock')}</div>`}
     </section>`
@@ -248,18 +292,46 @@ function appearance(theme) {
     </section>`
 }
 
-function settings({ settings: s, lockMinutes = 15, backedUp }, locked, theme) {
+function installPanel({ installed, prompt }) {
+  if (installed) return ''
+  return `<section class="panel">
+      <h2>${icon('Smartphone',20)} Install app</h2>
+      <p>Installed, Worktime opens from your home screen and works offline. In Safari, choose <b>Share</b>, then <b>Add to Home Screen</b>, or <b>Add to Dock</b> on a Mac.</p>
+      <p>Safari can delete website data after about a week without visits, but not data in installed apps. <b>The installed app starts empty in Safari.</b> Back up here first, then restore the backup in the app.</p>
+      ${prompt ? `<div class="buttons">${action('install','Download','Install')}</div>` : ''}
+    </section>`
+}
+
+const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const inHours = minutes => +(minutes / 60).toFixed(2)
+
+function scheduleNote({ schedule }) {
+  if (schedule.length === 1) return ''
+  const { from } = schedule.at(-1)
+  return `<p class="limits">These hours apply from ${format(fromKey(from), {dateStyle:'long'})}. Earlier days keep their previous hours.</p>`
+}
+
+function settings({ settings: s, lockMinutes = 15, backedUp }, { locked, theme, passkey, install }, now) {
+  const week = weekOn(now, s)
   return `<div class="settings">
     <form class="panel" id="settings">
       <h2>${icon('Timer',21)} Work schedule</h2>
-      <label>Daily target (hours)<input name="dailyHours" type="number" step="0.25" min="0" max="24" required value="${escape(s.dailyHours)}"></label>
-      <p>The target applies Monday to Friday, including public holidays.</p>
+      <div class="week" role="group" aria-label="Hours per weekday">${weekdays.map((name, i) =>
+        `<label>${name}<input name="day${i}" type="number" step="0.01" min="0" max="24" required value="${inHours(week[i])}"></label>`).join('')}</div>
+      <p>Hours to work each day, ${inHours(week.reduce((sum, n) => sum + n, 0))} h per week. Public holidays count as ordinary days.</p>
+      ${scheduleNote(s)}
+      <h3>${icon('Scale')} Flex balance</h3>
+      <fieldset>
+        <label>Count from<span class="field"><input name="balanceFrom" type="date" min="1970-01-01" max="${dateKey(now)}" value="${escape(s.balanceFrom)}"></span></label>
+        <label>Opening balance (hours)<input name="opening" type="number" step="0.01" min="-10000" max="10000" required value="${inHours(s.balanceMinutes)}"></label>
+      </fieldset>
+      <p>The balance compares time worked with your target through yesterday. Without a date, it starts on the day of your first shift. Use a negative opening balance if you owe time.</p>
       <label class="switch">Automatic lunch deduction<input type="checkbox" name="autoLunch" ${s.autoLunch ? 'checked' : ''}></label>
-      <fieldset ${s.autoLunch ? '' : 'disabled'}>
+      <fieldset id="lunch" ${s.autoLunch ? '' : 'disabled'}>
         <label>Lunch (minutes)<input name="lunchMinutes" type="number" min="1" max="720" required value="${escape(s.lunchMinutes)}"></label>
         <label>After (hours)<input name="lunchAfter" type="number" min="0" max="24" step="0.25" required value="${escape(s.lunchAfter)}"></label>
       </fieldset>
-      <p>Once your total shift time for the day exceeds this limit, Worktime deducts lunch once. Recorded breaks count towards lunch. Changes also apply to past shifts.</p>
+      <p>Once your total shift time for the day exceeds this limit, Worktime deducts lunch once. Recorded breaks count towards lunch. Lunch changes also apply to past shifts.</p>
       <button class="primary">${icon('Check')} Save settings</button>
     </form>
     <section class="panel">
@@ -275,7 +347,8 @@ function settings({ settings: s, lockMinutes = 15, backedUp }, locked, theme) {
       <p class="limits">Import up to 12 MiB per file. The log holds up to 20,000 shifts or 8 MiB of records.</p>
       <input type="file" id="file" hidden>
     </section>
-    ${lockSettings(locked, lockMinutes)}
+    ${lockSettings(locked, lockMinutes, passkey)}
+    ${installPanel(install)}
     ${appearance(theme)}
     <section class="panel">
       <h2>${icon('Trash2',20)} Start over</h2>
@@ -285,26 +358,27 @@ function settings({ settings: s, lockMinutes = 15, backedUp }, locked, theme) {
   </div>`
 }
 
-export function view(state, days, now, {route, type, anchor}, {locked, theme}) {
+export function view(state, days, now, {route, type, anchor}, options) {
   const right = route === 'overview' ?
     `<div class="date">${icon('CalendarDays', 17)}${format(now, {dateStyle:'full'})}</div>`
-    : route === 'log' ? action('add', 'Plus', 'Add time', 'primary') : ''
+    : route === 'log' ? action('add', 'Plus', 'Add time', 'primary')
+    : route === 'reports' ? action('report', 'FileText', 'Download PDF') : ''
   const range = period(anchor, type)
   let body
   if (route === 'log') body = log(days, now, range, true)
   else if (route === 'reports') body = reports(state, days, now, type, range)
-  else if (route === 'settings') body = settings(state, locked, theme)
+  else if (route === 'settings') body = settings(state, options, now)
   else if (route === 'about') body = about()
   else body = reminder(state, now) + hero(state, days, now) + cards(state, days, now) + log(days, now, range)
   return `<div class="heading"><h1>${routes[route][0]}</h1>${right}</div>${body}`
 }
 
-export function modal(title, body, submit, danger = false) {
+export function modal(title, body, submit, danger = false, second = action('close','X','Cancel')) {
   // Without a field to focus, start at the heading instead of the close button.
   const focus = body.includes(' autofocus>') ? '' : ' tabindex="-1" autofocus'
   return `<form id="modal"><div class="modal-head"><h2 id="modal-title"${focus}>${title}</h2>${smallButton('close','X','Close')}</div>
     ${body}<div class="error" role="alert"></div>
-    <div class="buttons">${action('close','X','Cancel')}<button class="primary ${danger ? 'stop' : ''}">${submit}</button></div></form>`
+    <div class="buttons">${second}<button class="primary ${danger ? 'stop' : ''}">${submit}</button></div></form>`
 }
 
 // Password managers use the account name to keep the two passwords apart.
@@ -322,15 +396,47 @@ function newPassword(label) {
     <div class="tools">${show}${tool('suggest', 'Suggest a password')}</div>`
 }
 
-const currentPassword = label => `<label>${label}<input ${secret} autocomplete="current-password" name="current" autofocus></label>`
+const currentPassword = (label, focus = true) => `<label>${label}<input ${secret} autocomplete="current-password" name="current"${focus ? ' autofocus' : ''}></label>`
 
-export function lockForm(mode) {
+export function passkeyForm(ready) {
+  return ready ? modal('Set up passkey', '<p>Your password is correct. Your device now asks where to save the passkey.</p>', 'Create passkey')
+    : modal('Set up passkey', `<p>Enter your password first. Worktime uses it to give the passkey access to your data.</p>
+      ${lockAccount}${currentPassword('Password')}${show}`, 'Continue')
+}
+
+const projectField = (value, names) => `<label>Project (optional)<input name="project" type="text" list="projects" autocomplete="off" spellcheck="false" translate="no" maxlength="${maxProject}" value="${escape(value)}"></label>
+    <datalist id="projects">${names.map(name => `<option value="${escape(name)}"></option>`).join('')}</datalist>`
+
+export function projectForm({ project = '' }, entries) {
+  return modal('Project for this shift', `<p>The whole shift belongs to this project. To switch projects during the day, clock out and clock in again.</p>
+    ${projectField(project, projectNames(entries))}`, 'Save')
+}
+
+export function renameForm(name, count) {
+  return modal('Rename project', `<p>This changes ${count}. Use the name of another project to merge them, or leave the field empty to remove the project from its shifts.</p>
+    ${projectField(name, [])}`, 'Rename')
+}
+
+export function reportForm(label, name, projects) {
+  return modal('Download report', `<p>${label}. Completed shifts only. The PDF is not encrypted.</p>
+    <label>Your name (optional)<input name="name" type="text" autocomplete="name" spellcheck="false" maxlength="100" value="${escape(name)}"></label>
+    ${projects.length ? `<label>Project<select name="project"><option value="all">All projects</option>${projects.map((project, i) =>
+      `<option value="${i}" translate="no">${escape(project)}</option>`).join('')}<option value="none">No project</option></select></label>` : ''}
+    <label class="switch">Include notes<input type="checkbox" name="notes"></label>`, 'Download PDF')
+}
+
+export function hoursForm() {
+  return modal('When do the new hours apply?', `<p>Your new hours change the targets and flex balance. Choose <b>From today</b> to keep earlier days as they are.</p>`,
+    'From today', false, action('hours-all', 'CalendarDays', 'All days'))
+}
+
+export function lockForm(mode, stored = false) {
   if (mode === 'remove') {
     return modal('Turn off app lock?', `<p>Your data will be stored without encryption in this browser.</p>
       ${lockAccount}${currentPassword('Current password')}${show}`, 'Turn off', true)
   }
   if (mode === 'change') {
-    return modal('Change password', lockAccount + currentPassword('Current password') + newPassword('New password'), 'Change password')
+    return modal('Change password', `${stored ? '<p>This also removes your passkey. Set it up again afterwards.</p>' : ''}` + lockAccount + currentPassword('Current password') + newPassword('New password'), 'Change password')
   }
   return modal('Turn on app lock', `<p>Choose at least 12 characters and keep the password somewhere safe. <b>Worktime cannot reset it.</b> Back up your data first.</p>
     <button type="button" data-action="json">Back up current data</button>
@@ -352,13 +458,14 @@ export function damagedScreen() {
   </section>`
 }
 
-export function lockScreen() {
+export function lockScreen(passkey) {
   return `<form class="panel unlock" id="unlock">
     <h1>${icon('LockKeyhole', 26)} Worktime is locked</h1>
-    <p>Enter your password to open your time log. An active timer keeps counting.</p>
-    ${lockAccount}${currentPassword('Password')}
+    <p>${passkey ? 'Use your passkey or enter your password' : 'Enter your password'} to open your time log. An active timer keeps counting.</p>
+    ${passkey ? action('passkey-use', 'Fingerprint', 'Unlock with Face ID or fingerprint', 'primary wide') : ''}
+    ${lockAccount}${currentPassword('Password', !passkey)}
     <div class="error" role="alert"></div>
-    <div class="buttons"><button class="primary">${icon('LockKeyholeOpen')} Unlock</button></div>
+    <div class="buttons"><button class="${passkey ? '' : 'primary'}">${icon('LockKeyholeOpen')} Unlock</button></div>
     <div class="tools">${show}${tool('erase', 'Forgot your password?')}</div>
   </form>`
 }
@@ -373,7 +480,7 @@ export function passwordForm(create) {
   return modal(create ? 'Back up your data' : 'Unlock backup', body, create ? 'Encrypt and save' : 'Unlock')
 }
 
-export function editor(entry, date, now, settings) {
+export function editor(entry, date, now, { settings, entries }) {
   const end = entry?.end ?? Math.min(+new Date(dateKey(date) + 'T17:00'), Math.floor(now / minute) * minute)
   const start = entry?.start ?? Math.max(date, Math.min(+new Date(dateKey(date) + 'T08:00'), end - hour))
   const rest = entry ? Math.floor(measure(entry, now).rest / minute) : 0
@@ -387,6 +494,7 @@ export function editor(entry, date, now, settings) {
     </fieldset>
     <label>Break (minutes)<input type="number" name="rest" required min="0" value="${rest}"></label>
     ${settings.autoLunch ? '<p>Automatic lunch deduction is on. Enter only breaks you have already taken.</p>' : ''}
+    ${projectField(entry ? entry.project ?? '' : projectNames(entries)[0] ?? '', projectNames(entries))}
     <label>Note (optional)<input name="note" type="text" autocomplete="off" spellcheck="false" translate="no" maxlength="${maxNote}" value="${escape(entry?.note ?? '')}"></label>
     ${entry ? action('delete','Trash2','Delete shift','remove') : ''}`
   return modal(entry ? 'Edit shift' : 'Add time', fields, 'Save shift')

@@ -1,10 +1,14 @@
 import Papa from 'papaparse'
-import { dateKey, ledger, measure, minute, newId, validate } from './time.js'
+import { dateKey, fromKey, ledger, measure, minute, newId, projectName, validate } from './time.js'
 
 export const maxFileBytes = 12 * 1024 * 1024
 export const maxEntries = 20_000
 export const maxNote = 2000
 export const maxBreaks = 256
+export const maxProject = 60
+const maxSchedules = 100
+// Raise this when the format changes, and convert older data in upgrade().
+export const dataVersion = 2
 
 export function checkSize(size) {
   if (!size || size > maxFileBytes) throw Error('Choose a non-empty file of up to 12 MiB.')
@@ -25,11 +29,30 @@ const hasOnly = (value, names) => value !== null && typeof value === 'object' &&
 const inRange = (n, low, high) => Number.isFinite(n) && n >= low && n <= high
 const timestamp = n => Number.isInteger(n) && inRange(n, 0, Date.UTC(9999, 0))
 
+const wholeIn = (n, low, high) => Number.isInteger(n) && inRange(n, low, high)
+const isDate = key => typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key) && dateKey(fromKey(key)) === key
+export const validWeek = week => Array.isArray(week) && week.length === 7 && week.every(n => wholeIn(n, 0, 1440))
+const validProject = name => typeof name === 'string' && name.length > 0 && name.length <= maxProject &&
+  name === projectName(name) && !/\p{Cc}/u.test(name)
+
 export function validSettings(s) {
-  return hasOnly(s, ['autoLunch', 'dailyHours', 'lunchAfter', 'lunchMinutes']) &&
-    typeof s.autoLunch === 'boolean' && inRange(s.dailyHours, 0, 24) &&
-    inRange(s.lunchMinutes, 1, 720) && inRange(s.lunchAfter, 0, 24) &&
-    Number.isInteger(s.dailyHours * 4) && Number.isInteger(s.lunchAfter * 4) && Number.isInteger(s.lunchMinutes)
+  return hasOnly(s, ['autoLunch', 'balanceFrom', 'balanceMinutes', 'lunchAfter', 'lunchMinutes', 'schedule']) &&
+    typeof s.autoLunch === 'boolean' && wholeIn(s.lunchMinutes, 1, 720) &&
+    inRange(s.lunchAfter, 0, 24) && Number.isInteger(s.lunchAfter * 4) &&
+    (s.balanceFrom === '' || isDate(s.balanceFrom)) && wholeIn(s.balanceMinutes, -600_000, 600_000) &&
+    Array.isArray(s.schedule) && inRange(s.schedule.length, 1, maxSchedules) &&
+    s.schedule.every((item, i) => hasOnly(item, ['from', 'week']) && validWeek(item.week) &&
+      (i ? isDate(item.from) && item.from > s.schedule[i - 1].from : item.from === ''))
+}
+
+// Worktime 0.6.0 and earlier stored one target for Monday to Friday. Check the result afterwards.
+export function upgrade(data) {
+  if (data?.version !== 1) return data
+  const { dailyHours, ...settings } = data.settings ?? {}
+  const day = dailyHours * 60
+  return { ...data, version: 2, settings: {
+    ...settings, schedule: [{ from: '', week: [day, day, day, day, day, 0, 0] }], balanceFrom: '', balanceMinutes: 0,
+  } }
 }
 
 // Checks only what the app needs to open stored records. The rules for imported files are
@@ -39,12 +62,12 @@ export function readable(state) {
     timestamp(item.start) && (item.end == null || timestamp(item.end))
   return Number.isInteger(state?.revision) && validSettings(state.settings) && Array.isArray(state.entries) &&
     state.entries.every(e => times(e) && typeof e.id === 'string' && typeof e.note === 'string' &&
-      Array.isArray(e.breaks) && e.breaks.every(times))
+      (e.project === undefined || typeof e.project === 'string') && Array.isArray(e.breaks) && e.breaks.every(times))
 }
 
 function checkEntries(entries, now) {
   if (entries.length > maxEntries) throw Error('A time log can contain up to 20,000 shifts.')
-  if (entries.some(e => !hasOnly(e, ['id','start','end','breaks','deduction','note']))) {
+  if (entries.some(e => !hasOnly(e, ['id','start','end','breaks','deduction','note','project']))) {
     throw Error('Invalid shift data.')
   }
   checkLogSize(entries)
@@ -54,6 +77,7 @@ function checkEntries(entries, now) {
     if (!timestamp(e.start) || e.start > now || (e.end !== null && !timestamp(e.end)) ||
         typeof e.note !== 'string' || e.note.length > maxNote || typeof e.id !== 'string' || !/^[\w-]{1,100}$/.test(e.id) ||
         ids.has(e.id) || !Array.isArray(e.breaks) || e.breaks.length > maxBreaks) throw Error('Invalid shift data.')
+    if (e.project !== undefined && !validProject(e.project)) throw Error('Project names can contain up to 60 characters.')
     if (e.start < previousEnd) throw Error('A shift overlaps another shift in the file or in your time log.')
     if (e.deduction !== undefined && (!Number.isSafeInteger(e.deduction) || !inRange(e.deduction, 0, e.end - e.start) || !e.end || e.breaks.length)) {
       throw Error('Invalid break duration.')
@@ -80,8 +104,12 @@ export function importBackup(text, now) {
   return validateBackup(JSON.parse(text), now)
 }
 
-export function validateBackup(data, now) {
-  if (!hasOnly(data, ['version','settings','entries']) || data.version !== 1 || !validSettings(data.settings) || !Array.isArray(data.entries)) {
+export function validateBackup(file, now) {
+  if (Number.isInteger(file?.version) && file.version > dataVersion) {
+    throw Error('This backup comes from a newer version of Worktime. Reload the page and try again.')
+  }
+  const data = upgrade(file)
+  if (!hasOnly(data, ['version','settings','entries']) || data.version !== dataVersion || !validSettings(data.settings) || !Array.isArray(data.entries)) {
     throw Error('This file is not a valid Worktime backup.')
   }
   checkEntries(data.entries, now)
@@ -94,7 +122,8 @@ function timeStamp(ms) {
 }
 
 const minutes = ms => +(ms / minute).toFixed(6)
-const columns = ['Date', 'Start', 'EndDate', 'End', 'Break_min', 'Lunch_min', 'Work_min', 'Note', 'BreakIntervals']
+const columns = ['Date', 'Start', 'EndDate', 'End', 'Break_min', 'Lunch_min', 'Work_min', 'Note', 'BreakIntervals', 'Project']
+const legacyColumns = columns.slice(0, 9)
 
 // Spreadsheets may split a note at line breaks, or at semicolons and tabs in some locales.
 // Quote anything that could then start a cell as a formula. Existing apostrophes gain one
@@ -117,7 +146,8 @@ export function exportCsv(state, now) {
     const { rest, work } = measure(e, now)
     const lunch = amounts.get(e) ?? 0
     return [dateKey(e.start), timeStamp(e.start), dateKey(e.end), timeStamp(e.end), minutes(rest),
-      minutes(lunch), minutes(work - lunch), quoteFormulas(e.note), e.breaks.length ? JSON.stringify(e.breaks) : '']
+      minutes(lunch), minutes(work - lunch), quoteFormulas(e.note), e.breaks.length ? JSON.stringify(e.breaks) : '',
+      quoteFormulas(e.project ?? '')]
   })
   return '\uFEFF' + Papa.unparse({ fields: columns, data }, { delimiter: ',' })
 }
@@ -143,7 +173,7 @@ export function importCsv(text, entries, now) {
     throw Error('A time log can contain up to 20,000 shifts.')
   }
   // Older full exports used the same nine columns with localized labels.
-  const legacy = fields.length === columns.length && fields[1] === 'Start' &&
+  const legacy = fields.length === legacyColumns.length && fields[1] === 'Start' &&
     fields[5] === 'Lunch_min' && fields[4].endsWith('_min') && fields[6].endsWith('_min') &&
     !fields.includes('Date') && !fields.includes('End')
   if (parsed.errors.length || new Set(fields).size !== fields.length ||
@@ -152,13 +182,15 @@ export function importCsv(text, entries, now) {
   }
   const added = parsed.data.map(record => {
     if (record.length !== fields.length) throw Error('The CSV row does not match the header.')
-    const row = Object.fromEntries((legacy ? columns : fields).map((name, i) => [name, record[i]]))
+    const row = Object.fromEntries((legacy ? legacyColumns : fields).map((name, i) => [name, record[i]]))
     const breaks = row.BreakIntervals ? JSON.parse(row.BreakIntervals) : []
     const e = {
       id: newId(), start: parseTime(row.Date, row.Start),
       end: parseTime(row.EndDate || row.Date, row.End), breaks,
       note: unquoteFormulas(row.Note ?? ''),
     }
+    const project = projectName(unquoteFormulas(row.Project ?? ''))
+    if (project) e.project = project
     if (!Array.isArray(breaks)) throw Error('Invalid break intervals.')
     if (!breaks.length) {
       const rest = row.Break_min || '0'

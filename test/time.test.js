@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  dateKey, dayStart, defaults, duration, hour, ledger, measure, minute, paused, period,
-  punch, summary, timer, validate, weekNumber
+  balance, balanceStart, changeWeek, dateKey, dayStart, defaults, duration, fromKey, hour, ledger, measure, minute, paused, period,
+  projectName, projectNames, projectTotals, punch, signed, summary, target, timer, totalBalance, validate, weekNumber
 } from '../src/time.js'
 import { exportCsv, importBackup, importCsv } from '../src/transfer.js'
 
@@ -84,10 +84,10 @@ test('rejects overlaps, inverted and future times, allows adjacent shifts', () =
 
 test('JSON restores live data and rejects invalid structures', () => {
   const entries = punch([], 'start', day, '1')
-  const state = {version:1, entries, settings:lunch}
+  const state = {version:2, entries, settings:lunch}
   assert.deepEqual(importBackup(JSON.stringify(state), now), {entries, settings:lunch})
-  for (const invalid of [{}, {...state,version:2}, {...state, entries:[...entries, shift(9,17)]},
-    {...state, settings:{ ...lunch, dailyHours:-3 }}, {...state,entries:[{...shift(8,17),id:'"><script>'}]}]) {
+  for (const invalid of [{}, {...state,version:3}, {...state, entries:[...entries, shift(9,17)]},
+    {...state, settings:{ ...lunch, lunchMinutes:-3 }}, {...state,entries:[{...shift(8,17),id:'"><script>'}]}]) {
     assert.throws(() => importBackup(JSON.stringify(invalid), now))
   }
 })
@@ -115,9 +115,59 @@ test('CSV accepts simple times and rejects malformed rows', () => {
 test('exports English CSV headers and accepts a full positional export from earlier releases', () => {
   const csv = exportCsv({ entries: [shift(8, 17, 15)], settings: defaults }, now)
   const [header, data] = csv.trim().split('\r\n')
-  assert.equal(header, 'Date,Start,EndDate,End,Break_min,Lunch_min,Work_min,Note,BreakIntervals')
+  assert.equal(header, 'Date,Start,EndDate,End,Break_min,Lunch_min,Work_min,Note,BreakIntervals,Project')
   const previous = 'Day;Start;LastDay;Stop;Rest_min;Lunch_min;Hours_min;Notes;Intervals'
-  const [entry] = importCsv(previous + '\n' + data.replaceAll(',', ';'), [], now)
+  const [entry] = importCsv(previous + '\n' + data.replace(/,$/, '').replaceAll(',', ';'), [], now)
   assert.equal(entry.start, day + 8 * hour)
   assert.equal(entry.deduction, 15 * minute)
+})
+
+test('new hours apply from their date and leave earlier days alone', () => {
+  const short = [480, 480, 480, 480, 240, 0, 60]
+  const schedule = changeWeek(defaults.schedule, short, '2026-03-20')
+  const settings = { ...defaults, schedule }
+  assert.equal(target(fromKey('2026-03-19'), settings), 8 * hour)
+  assert.equal(target(fromKey('2026-03-13'), settings), 8 * hour)
+  assert.equal(target(fromKey('2026-03-20'), settings), 4 * hour)
+  assert.equal(target(fromKey('2026-03-22'), settings), hour)
+  // Changing back the same day, or replacing everything, leaves one item.
+  assert.deepEqual(changeWeek(schedule, defaults.schedule[0].week, '2026-03-20'), defaults.schedule)
+  assert.deepEqual(changeWeek(schedule, short, ''), [{ from: '', week: short }])
+})
+
+test('the flex balance counts finished days from the first shift', () => {
+  // Wednesday 9 hours, nothing on Thursday, 2 hours on Saturday and work in progress on Monday.
+  const at = (offset, from, to) => ({ ...shift(from, to), start: dayStart(day, offset) + from * hour, end: dayStart(day, offset) + to * hour })
+  const entries = [at(0, 8, 17), at(3, 10, 12), at(5, 8, 10)]
+  const monday = dayStart(day, 5) + 11 * hour
+  const days = ledger(entries, defaults, monday)
+  const start = balanceStart(entries, defaults)
+  assert.equal(start, day)
+  assert.equal(totalBalance(days, defaults, start, Infinity, monday), (1 - 8 - 8 + 2) * hour)
+  assert.equal(balance(days, defaults, start, period(dayStart(day, -7), 'week'), monday), null)
+  assert.equal(balance(days, defaults, start, { from: dayStart(day, 5), to: dayStart(day, 6) }, monday), null)
+  const chosen = { ...defaults, balanceFrom: '2026-03-21', balanceMinutes: -90 }
+  assert.equal(totalBalance(days, chosen, balanceStart(entries, chosen), Infinity, monday), 0.5 * hour)
+  assert.equal(totalBalance(new Map(), defaults, balanceStart([], defaults), Infinity, monday), 0)
+  assert.deepEqual([90, -45, 0, -0.5, 6000].map(n => signed(n * minute)), ['+1:30', '−0:45', '0:00', '0:00', '+100:00'])
+})
+
+test('projects follow the latest shift, keep one spelling and add up', () => {
+  const first = { ...shift(8, 10), project: 'Acme' }
+  const second = { ...shift(10, 11), project: 'Åre' }
+  const plain = shift(12, 13)
+  assert.equal(punch([second, first], 'start', now, 'x').at(-1).project, 'Åre')
+  assert.ok(!('project' in punch([first, plain], 'start', now, 'x').at(-1)))
+  assert.deepEqual(projectNames([first, plain, second]), ['Åre', 'Acme'])
+  assert.equal(projectName('  aCME ', ['Åre', 'Acme']), 'Acme')
+  assert.equal(projectName('a\t\n b'), 'a b')
+  const days = ledger([first, second, plain], lunch, now)
+  assert.deepEqual(projectTotals(days, period(day, 'week')), [['Acme', 2 * hour], ['Åre', hour], ['', hour]])
+})
+
+test('CSV keeps projects and neutralizes formulas in their names', () => {
+  const entries = [{ ...shift(8, 9), project: '=HYPERLINK("x")' }, { ...shift(9, 10), project: 'Kund; +1' }, shift(10, 11)]
+  const csv = exportCsv({ entries, settings: defaults }, now)
+  assert.ok(csv.includes(`"'=HYPERLINK(""x"")"`))
+  assert.deepEqual(importCsv(csv, [], now).map(e => e.project), ['=HYPERLINK("x")', 'Kund; +1', undefined])
 })
