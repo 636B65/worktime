@@ -1,3 +1,34 @@
 import { defineConfig } from 'vite'
+import { licenseHtml, licenseText, packages } from './scripts/licenses.js'
+import pkg from './package.json' with { type: 'json' }
 
-export default defineConfig({ base: './' })
+export default defineConfig({
+  base: './',
+  build: { rolldownOptions: { input: ['index.html', 'licenses.html'] } },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    __COMPONENTS__: JSON.stringify(packages.filter(p => !p.dev)),
+  },
+  plugins: [{
+    name: 'worktime-notices',
+    transformIndexHtml(html) {
+      return html.includes('<!-- notices -->') ? html.replace('<!-- notices -->', () => licenseHtml()) : html
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'licenses.txt', source: licenseText() })
+    },
+    configureServer(server) {
+      server.middlewares.use('/licenses.txt', (_, res) => {
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+        res.end(licenseText())
+      })
+    },
+  }, {
+    name: 'local-development',
+    apply: 'serve',
+    // Allow Vite's development connection only when serving the source tree.
+    transformIndexHtml(html) {
+      return html.replace("connect-src 'none'", "connect-src 'self' ws: wss:")
+    },
+  }],
+})

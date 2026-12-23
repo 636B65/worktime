@@ -1,33 +1,61 @@
 import Papa from 'papaparse'
 import { dateKey, ledger, measure, minute, newId, validate } from './time.js'
 
+export const maxFileBytes = 12 * 1024 * 1024
+export const maxEntries = 20_000
+export const maxNote = 2000
+export const maxBreaks = 256
+
+export function checkSize(size) {
+  if (!size || size > maxFileBytes) throw Error('Choose a non-empty file of up to 12 MiB.')
+}
+
+// Reserve space for the encryption envelope and base64 expansion on export.
+export function checkLogSize(entries) {
+  // Reserve room to clock out and end a break without exceeding the limit.
+  const reserve = entries.some(e => e?.end === null) ? 32 : 0
+  if (new Blob([JSON.stringify(entries)]).size + reserve > 8 * 1024 * 1024) {
+    throw Error('The combined time log exceeds 8 MiB. Keep a backup before removing old shifts.')
+  }
+}
+
+const hasOnly = (value, names) => value !== null && typeof value === 'object' &&
+  !Array.isArray(value) && Object.keys(value).every(key => names.includes(key))
+
 const inRange = (n, low, high) => Number.isFinite(n) && n >= low && n <= high
 const timestamp = n => Number.isInteger(n) && inRange(n, 0, Date.UTC(9999, 0))
 
 export function validSettings(s) {
-  return s && typeof s.autoLunch === 'boolean' &&
+  return hasOnly(s, ['autoLunch', 'dailyHours', 'lunchAfter', 'lunchMinutes']) &&
+    typeof s.autoLunch === 'boolean' && Number.isInteger(s.dailyHours * 4) &&
+    Number.isInteger(s.lunchAfter * 4) && Number.isInteger(s.lunchMinutes) &&
     inRange(s.dailyHours, 0, 24) && inRange(s.lunchMinutes, 1, 720) &&
     inRange(s.lunchAfter, 0, 24)
 }
 
 function checkEntries(entries, now) {
+  if (entries.length > maxEntries) throw Error('A time log can contain up to 20,000 shifts.')
+  if (entries.some(e => !hasOnly(e, ['id','start','end','breaks','deduction','note']))) {
+    throw Error('Invalid shift data.')
+  }
+  checkLogSize(entries)
   const ids = new Set()
   let previousEnd = 0
   for (const e of [...entries].sort((a, b) => a.start - b.start)) {
     if (!timestamp(e.start) || e.start > now || (e.end !== null && !timestamp(e.end)) ||
-        typeof e.note !== 'string' || typeof e.id !== 'string' || !/^[\w-]{1,100}$/.test(e.id) ||
-        ids.has(e.id) || !Array.isArray(e.breaks)) throw Error('Invalid shift data.')
+        typeof e.note !== 'string' || e.note.length > maxNote || typeof e.id !== 'string' || !/^[\w-]{1,100}$/.test(e.id) ||
+        ids.has(e.id) || !Array.isArray(e.breaks) || e.breaks.length > maxBreaks) throw Error('Invalid shift data.')
     if (e.start < previousEnd) throw Error('A shift overlaps another shift in the file or in your time log.')
+    if (e.deduction !== undefined && (!Number.isSafeInteger(e.deduction) || !inRange(e.deduction, 0, e.end - e.start) || !e.end || e.breaks.length)) {
+      throw Error('Invalid break duration.')
+    }
     if (e.end !== null) {
       const problem = validate(e, [], now)
       if (problem) throw Error(problem)
     }
-    if (e.deduction != null && (!inRange(e.deduction, 0, e.end - e.start) || !e.end || e.breaks.length)) {
-      throw Error('Invalid break duration.')
-    }
     let last = e.start
     for (const b of e.breaks) {
-      if (!timestamp(b.start) || b.start < last || b.start > (e.end ?? now) ||
+      if (!hasOnly(b, ['start','end']) || !timestamp(b.start) || b.start < last || b.start > (e.end ?? now) ||
           !(b.end === null && e.end === null || timestamp(b.end) && inRange(b.end, b.start, e.end ?? now))) {
         throw Error('Invalid break in the file.')
       }
@@ -39,8 +67,12 @@ function checkEntries(entries, now) {
 }
 
 export function importBackup(text, now) {
-  const data = JSON.parse(text)
-  if (data?.version !== 1 || !validSettings(data.settings) || !Array.isArray(data.entries)) {
+  checkSize(new Blob([text]).size)
+  return validateBackup(JSON.parse(text), now)
+}
+
+export function validateBackup(data, now) {
+  if (!hasOnly(data, ['version','settings','entries']) || data.version !== 1 || !validSettings(data.settings) || !Array.isArray(data.entries)) {
     throw Error('This file is not a valid Worktime backup.')
   }
   checkEntries(data.entries, now)
@@ -72,6 +104,9 @@ export function exportCsv(state, now) {
 }
 
 function parseTime(date, time) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?$/.test(time)) {
+    throw Error('Use YYYY-MM-DD dates and HH:MM times.')
+  }
   const stamp = +new Date(date + 'T' + time)
   if (!timestamp(stamp) || dateKey(stamp) !== date || timeStamp(stamp).slice(0, 5) !== time.slice(0, 5)) {
     throw Error('Check the date (YYYY-MM-DD) and time (HH:MM).')
@@ -80,27 +115,37 @@ function parseTime(date, time) {
 }
 
 export function importCsv(text, entries, now) {
+  checkSize(new Blob([text]).size)
   const parsed = Papa.parse(text, {
-    header: true, skipEmptyLines: 'greedy', delimitersToGuess: [';', ',', '\t'],
-    transformHeader: s => s.trim(),
+    preview: maxEntries + 2, header: false, skipEmptyLines: 'greedy', delimitersToGuess: [';', ',', '\t'],
   })
-  const fields = parsed.meta.fields
+  const fields = (parsed.data.shift() ?? []).map(name => name.trim())
+  if (parsed.data.length + entries.length > maxEntries || parsed.meta.truncated) {
+    throw Error('A time log can contain up to 20,000 shifts.')
+  }
   // Older full exports used the same nine columns with localized labels.
   const legacy = fields.length === columns.length && fields[1] === 'Start' &&
     fields[5] === 'Lunch_min' && fields[4].endsWith('_min') && fields[6].endsWith('_min') &&
     !fields.includes('Date') && !fields.includes('End')
-  if (parsed.errors.length || (!legacy && !['Date','Start','End'].every(k => fields.includes(k)))) {
+  if (parsed.errors.length || new Set(fields).size !== fields.length ||
+      (!legacy && (!['Date','Start','End'].every(k => fields.includes(k)) || fields.some(k => !columns.includes(k))))) {
     throw Error('The CSV file needs Date, Start and End columns. Use an exported file as a template.')
   }
   const added = parsed.data.map(record => {
-    const row = legacy ? Object.fromEntries(columns.map((name, i) => [name, record[fields[i]]])) : record
+    if (record.length !== fields.length) throw Error('The CSV row does not match the header.')
+    const row = Object.fromEntries((legacy ? columns : fields).map((name, i) => [name, record[i]]))
     const breaks = row.BreakIntervals ? JSON.parse(row.BreakIntervals) : []
     const e = {
       id: newId(), start: parseTime(row.Date, row.Start),
       end: parseTime(row.EndDate || row.Date, row.End), breaks,
       note: (row.Note ?? '').replace(/^'(?=[=+@\-\t\r])/, ''),
     }
-    if (!breaks.length) e.deduction = Math.round(Number((row.Break_min || '0').replace(',', '.')) * minute)
+    if (!Array.isArray(breaks)) throw Error('Invalid break intervals.')
+    if (!breaks.length) {
+      const rest = row.Break_min || '0'
+      if (!/^\d+(?:[.,]\d+)?$/.test(rest)) throw Error('Invalid break duration.')
+      e.deduction = Math.round(Number(rest.replace(',', '.')) * minute)
+    }
     return e
   })
   if (!added.length) throw Error('The file contains no shifts.')

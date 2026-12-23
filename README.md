@@ -2,12 +2,14 @@
 
 Worktime is a mobile-first time tracker for the web. It stores shifts and settings in IndexedDB in the current browser. No sign-in or backend is required.
 
+[Open Worktime](https://636b65.github.io/worktime/) · [About](https://636b65.github.io/worktime/#about) · [Component licenses](https://636b65.github.io/worktime/licenses.html)
+
 ## Getting started
 
 Use Node.js 24 and npm. Install the dependencies and start the development server.
 
 ```sh
-npm ci
+npm ci --ignore-scripts
 npm run dev
 ```
 
@@ -24,7 +26,9 @@ Automatic lunch deduction is off by default. When enabled, it initially deducts 
 
 ## Backups and imports
 
-Use **Settings → Backup and restore** to download a JSON backup regularly. It includes all shifts, the active timer and your settings. Restoring a backup replaces the current data after confirmation. The file is unencrypted, so store it securely.
+Use **Settings → Backup and restore** to download a JSON backup regularly. It includes all shifts, the active timer and your settings. Restoring a backup replaces the current data after confirmation. Choose **Encrypt and save** and use a unique password of at least 12 characters. Worktime uses the Web Crypto API over HTTPS or localhost. Each backup uses AES-256-GCM with a fresh 96-bit IV and PBKDF2-HMAC-SHA-256 with 600,000 iterations and a random 128-bit salt. Keep the password in a password manager. It cannot be recovered.
+
+Plain JSON backups from earlier releases still work. **Download without encryption** and CSV produce readable files. Password protection only covers the encrypted download. Anyone using the same browser profile can view the local records. See [SECURITY.md](SECURITY.md) for advice on shared devices and reporting concerns.
 
 Data does not sync between devices, browser profiles or origins. Clearing site data, leaving private browsing or browser storage cleanup may erase your records. Back up your data before switching browsers or moving to a new address.
 
@@ -34,6 +38,8 @@ CSV exports contain completed shifts. Importing adds shifts to the time log. Inv
 Date,Start,EndDate,End,Break_min,Note
 2026-03-18,08:00,2026-03-18,16:30,30,Office
 ```
+
+The import limit is 12 MiB per file, with up to 20,000 shifts or 8 MiB of records in the time log, 256 breaks per shift and 2,000 characters per note. The importer validates the entire file before asking for confirmation. Use the documented column names or a full export from an earlier release.
 
 CSV times are local. Worktime recalculates `Lunch_min` and `Work_min` on import. Recorded break timestamps are stored in `BreakIntervals`. Clear that field to use `Break_min` instead. Use JSON for exact timestamps across time zones or daylight saving transitions.
 
@@ -49,7 +55,7 @@ Deploy the contents of `dist/` to a static HTTPS server. The build uses relative
 
 ## CI and delivery
 
-Pull requests to `main` run version validation, tests and a production build on Node.js 24. Delivery runs only for the current commit on `main` after verification. Release and deployment jobs consume the built files without executing package scripts with write access.
+Pull requests to `main` run version validation, an npm audit that fails on high or critical advisories, tests and a production build on Node.js 24. Delivery runs only for the current commit on `main` after verification. Release and deployment jobs consume the built files without executing package scripts with write access.
 
 Every verified main build updates the static files on `gh-pages`. To serve the site, open **Settings → Pages**, choose **GitHub Actions** as the source, then run **CI and delivery** on `main`. When Pages is disabled, the workflow stages the files and skips public deployment. The GitHub Actions token does not trigger branch-based Pages builds.
 
@@ -74,3 +80,16 @@ Verify a downloaded release with `sha256sum -c worktime-vX.Y.Z.zip.sha256` in th
 
 - Dependabot checks npm dependencies and GitHub Actions weekly on Mondays. Compatible minor and patch updates are grouped per ecosystem. Enable Dependabot alerts and security updates separately in the repository security settings.
 - GitHub manages CodeQL through its default setup for JavaScript/TypeScript and GitHub Actions. Review results under **Security → Code scanning**. To switch to a custom CodeQL workflow, first change the repository to advanced setup.
+
+## License and credits
+
+Worktime is available under the [MIT License](LICENSE.md). Third-party work retains its own terms.
+
+| Browser component | Purpose | License |
+| --- | --- | --- |
+| [Inter via Fontsource](https://www.npmjs.com/package/@fontsource-variable/inter) | Typeface | SIL Open Font License 1.1 |
+| [idb](https://www.npmjs.com/package/idb) | IndexedDB access | ISC |
+| [Lucide](https://www.npmjs.com/package/lucide) | Icons | ISC and MIT for icons derived from Feather |
+| [Papa Parse](https://www.npmjs.com/package/papaparse) | CSV import and export | MIT |
+
+The [license page](https://636b65.github.io/worktime/licenses.html) includes the original notices, all locked npm packages including platform-specific build dependencies and the GitHub Actions used by CI. Each build generates this page and [licenses.txt](https://636b65.github.io/worktime/licenses.txt) from the lockfile, the installed packages and the workflow. Both files ship with the web release.

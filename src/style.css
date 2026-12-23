@@ -53,7 +53,7 @@ nav a {
   font-size: 14px; font-weight: 550; height: 100%; gap: 9px; color: #58667c;
   position: relative; justify-content: center;
 }
-nav a:last-child { margin-left: auto }
+nav a[href="#settings"] { margin-left: auto }
 nav a[aria-current],nav a:hover { color: var(--blue) }
 nav a[aria-current]::after { content: ''; position: absolute; inset: auto -3px -1px; border-radius: 3px 3px 0 0; height: 3px; background: var(--blue) }
 main { padding: 34px 0 64px }
@@ -100,8 +100,10 @@ main { padding: 34px 0 64px }
 .metric strong,.report-total strong { color: #14213a; font-size: 29px; font-weight: 670; letter-spacing: -.035em }
 .metric small { font-size: 18px; font-weight: 540; letter-spacing: -.02em }
 .metric span { font-size: 13px; color: var(--muted) }
-.track { width: 100%; height: 6px; border-radius: 8px; overflow: hidden; background: #edf0f5 }
-.track div { height: 100%; background: var(--accent); border-radius: inherit }
+.track { display: block; appearance: none; border: 0; width: 100%; height: 6px; border-radius: 8px; overflow: hidden; background: #edf0f5 }
+.track::-webkit-progress-bar { background: #edf0f5 }
+.track::-webkit-progress-value { background: var(--accent); border-radius: 8px }
+.track::-moz-progress-bar { background: var(--accent); border-radius: 8px }
 .log,.report { overflow: hidden }
 .panel-head { padding: 19px 25px; gap: 10px }
 .selector { gap: 8px }
@@ -288,3 +290,56 @@ dialog .buttons { margin-top: 25px; justify-content: flex-end }
   .log .range { padding-inline: 2px }
   .row .today em { display: none }
 }
+
+.intro h2 { display: flex; align-items: center; gap: 14px; font-size: 32px }
+.intro .badge { letter-spacing: 0 }
+.intro .badge::before { display: none }
+.intro p { width: min(390px, 44%); color: #233d60; font-size: 15px }
+.intro::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #e1f1fd 20%, #e1f1fdc9 37%, transparent 58%) }
+.text-link { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; font-size: 14px; color: #1753cc }
+.text-link:hover,.about-grid p a { text-decoration: underline; text-underline-offset: 3px }
+.about-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 21px }
+.about-grid .panel { padding: 27px }
+.about-grid h2 { display: flex; align-items: center; gap: 9px }
+.about-grid h2:not(:first-child) { margin-top: 26px }
+.about-grid h2 svg,.about-grid p a { color: var(--blue) }
+.components { list-style: none; margin: 0 0 16px; padding: 0 }
+.components li { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-block: 12px; font-size: 14px }
+.components b { font-weight: 600 }
+.components small { display: block; font-size: 12px; color: var(--muted); margin-top: 3px }
+.components span { background: #f0f4fa; color: #475b78; border-radius: 7px; padding: 5px 8px; font-size: 12px; font-weight: 550 }
+@media (min-width:761px) and (max-width:930px) {
+  nav { gap: 13px }
+  .top { gap: 20px }
+  nav a { gap: 4px }
+}
+@media (max-width:760px) {
+  .about-grid { grid-template-columns: 1fr; gap: 14px; margin-top: 14px }
+  .about-grid .panel { padding: 19px }
+  .intro p { width: 60%; font-size: 14px }
+  .intro::after { background: linear-gradient(90deg, #e1f1fd 32%, #e1f1fddd 56%, transparent 84%) }
+}
+@media (max-width:560px) {
+  .intro { padding: 20px 17px }
+  .intro h2 { font-size: 26px }
+  .intro p { width: 100%; margin-top: 74px; margin-bottom: 12px }
+  .intro::after { background: linear-gradient(180deg, transparent 93px, #e1f1fd 138px) }
+}
+@media (max-width:375px) { nav a { font-size: 10px } }
+.plain { margin-top: 12px; padding: 0; font-size: 13px; font-weight: 520; color: var(--muted); box-shadow: none; border: 0; text-decoration: underline; text-underline-offset: 3px }
+.settings .limits { margin: 18px 0 0; font-size: 12px }
+@media (max-width: 375px) {
+  dialog .buttons { flex-wrap: wrap }
+  dialog .buttons button { padding-inline: 10px; font-size: 13px }
+}
+.notices { max-width: 860px; overflow-wrap: anywhere }
+.notices h2 { margin: 30px 0 15px }
+.notices .panel { padding-inline: 20px; margin-top: 12px }
+.notices > a { margin-bottom: 12px }
+.notices summary { cursor: pointer; font-size: 15px; font-weight: 600; padding-block: 18px }
+.notices summary::marker { color: var(--blue) }
+.notices .components { margin: 0 }
+.notices .components li:first-child { border: 0 }
+.notices .components li { gap: 12px }
+.notices .components span { flex-shrink: 0 }
+.notices pre { white-space: pre-line; font: 14px/1.6 Inter, sans-serif; color: #42526b; padding-bottom: 16px; margin: 0 }
