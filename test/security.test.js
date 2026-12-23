@@ -2,14 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { decryptBackup, encryptBackup, isEncrypted } from '../src/backup.js'
-import { checkLogSize, checkSize, exportCsv, importBackup, importCsv, maxEntries, maxFileBytes, maxNote, validateBackup, readable } from '../src/transfer.js'
+import { checkLogSize, checkSize, exportCsv, importBackup, importCsv, maxEntries, maxFileBytes, maxNote, upgrade, validateBackup, readable } from '../src/transfer.js'
 import { defaults, minute, punch } from '../src/time.js'
 import { checkNewPassword, suggestPassword } from '../src/password.js'
 import { licenseHtml, licenseText, packages } from '../scripts/licenses.js'
 
 const now = Date.UTC(2026, 9, 15)
 const shift = { id: 'one', note: 'Personal notes ☕', start: now - 60 * minute, end: now, breaks: [] }
-const data = { version: 1, settings: defaults, entries: [shift] }
+const data = { version: 2, settings: defaults, entries: [shift] }
 const password = 'example for automated testing'
 
 test('encrypted backups restore the same data and use fresh parameters each time', async () => {
@@ -75,7 +75,7 @@ test('CSV exports neutralize formulas in every possible cell and restore the exa
 })
 
 test('stored records open unless they are damaged', () => {
-  const state = { version: 1, revision: 3, settings: defaults, entries: [shift] }
+  const state = { version: 2, revision: 3, settings: defaults, entries: [shift] }
   // Imports reject these, but they can exist after a clock change and must still open.
   const instant = { ...shift, end: shift.start }
   const future = { ...shift, start: now + 864e5, end: null }
@@ -86,6 +86,35 @@ test('stored records open unless they are damaged', () => {
     { ...state, entries: [{ ...shift, breaks: [null] }] }, { ...state, entries: [{ ...shift, note: undefined }] }]) {
     assert.equal(readable(bad), false, JSON.stringify(bad))
   }
+})
+
+test('data from 0.6.0 and earlier is upgraded and still checked', () => {
+  const settings = { dailyHours: 7.5, autoLunch: true, lunchMinutes: 45, lunchAfter: 5 }
+  const old = { version: 1, settings, entries: [shift] }
+  const restored = validateBackup(structuredClone(old), now)
+  assert.deepEqual(restored.settings.schedule, [{ from: '', week: [450, 450, 450, 450, 450, 0, 0] }])
+  assert.equal(restored.settings.lunchMinutes, 45)
+  assert.deepEqual(restored.entries, [shift])
+  assert.ok(readable(upgrade({ ...old, revision: 9 })))
+  for (const bad of [{ ...settings, dailyHours: 'x' }, { ...settings, dailyHours: 25 }, { ...settings, extra: 1 }, { dailyHours: 8 }, null]) {
+    assert.throws(() => validateBackup({ ...old, settings: bad }, now), /not a valid/, JSON.stringify(bad))
+  }
+  assert.throws(() => validateBackup({ ...data, version: 3 }, now), /newer version/)
+})
+
+test('schedules, balances and projects are checked in restored files', () => {
+  const week = defaults.schedule[0].week
+  const later = from => [{ from: '', week }, { from, week }]
+  const restore = changes => validateBackup({ ...data, settings: { ...defaults, ...changes } }, now)
+  restore({ schedule: later('2026-02-28'), balanceFrom: '2026-01-01', balanceMinutes: -90 })
+  for (const bad of [{ schedule: [] }, { schedule: later('2026-02-30') }, { schedule: later('') }, { schedule: later(['2026-01-01']) },
+    { schedule: [{ from: '2026-01-01', week }] }, { schedule: [{ from: '', week: week.slice(1) }] }, { schedule: [{ from: '', week: [...week.slice(1), 1441] }] },
+    { schedule: [{ from: '', week, extra: 1 }] }, { balanceFrom: '<img src=x>' }, { balanceMinutes: 0.5 }, { balanceMinutes: 1e9 }]) {
+    assert.throws(() => restore(bad), /not a valid/, JSON.stringify(bad))
+  }
+  const named = project => validateBackup({ ...data, entries: [{ ...shift, project }] }, now)
+  assert.equal(named('Kund <Åre>').entries[0].project, 'Kund <Åre>')
+  for (const bad of ['', ' a', 'a  b', 'a\nb', 'a\u0000b', 'x'.repeat(61), 7, null]) assert.throws(() => named(bad), /Project names/, JSON.stringify(bad))
 })
 
 test('new passwords reject easy guesses and accept phrases and suggestions', () => {

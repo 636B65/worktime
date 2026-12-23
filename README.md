@@ -46,10 +46,30 @@ Open the URL printed by Vite. To test on a phone on the same trusted network, ru
 
 - **Overview** shows time worked today after breaks. Clock in when you start and clock out when you finish. The timer uses stored timestamps, so you can close the browser during your shift. Open the same site in the same browser to resume.
 - **Time log** lists shifts by month. Add a shift manually or select the pencil to edit or delete a completed shift. Shifts cannot overlap.
-- **Reports** compares hours worked against your target for the full week, month or year. Select the period label to return to the current period.
-- **Settings** starts with a target of eight hours each weekday, including public holidays. Weeks start on Monday. Overnight shifts split at local midnight. A manual break with no timestamps is distributed proportionally across the days of a shift.
+- **Reports** compares hours worked against your target for the full week, month or year, day by day and per project. Select the period label to return to the current period.
+- **Settings** starts with a target of eight hours each weekday, including public holidays. Set your own hours for each day of the week. When you change them, choose whether the new hours apply from today or to all days. Weeks start on Monday. Overnight shifts split at local midnight. A manual break with no timestamps is distributed proportionally across the days of a shift.
 
-Automatic lunch deduction is off by default. When enabled, it initially deducts 30 minutes once the day’s combined shifts exceed five hours. Recorded breaks count towards that deduction. For example, a 20-minute break leaves only 10 minutes to deduct. You can change both the threshold and the lunch duration. Settings apply to past shifts too.
+Automatic lunch deduction is off by default. When enabled, it initially deducts 30 minutes once the day’s combined shifts exceed five hours. Recorded breaks count towards that deduction. For example, a 20-minute break leaves only 10 minutes to deduct. You can change both the threshold and the lunch duration. Lunch settings apply to past shifts too.
+
+### Flex balance
+
+The balance on the overview is the time you have worked minus your target, counted through yesterday. It starts on the day of your first shift. Under **Settings → Flex balance** you can choose another start date and an opening balance, which can be negative. The yearly report shows the difference and the running balance for each month. Days without shifts count as a full deficit, because Worktime does not know about holidays or leave.
+
+### Projects
+
+Give a shift a project in its form, or select the tag on the overview while the timer runs. A new shift continues with the latest project. The reports show time per project. Select the pencil there to rename a project, merge it with another one or remove it from its shifts.
+
+### PDF reports
+
+Choose **Download PDF** on a weekly, monthly or yearly report. You can add your name, limit the report to one project and include notes, which are left out by default. The report contains completed shifts, rounded to whole minutes so that the rows add up to the total. Worktime creates the file on your device. It is not encrypted. The built-in PDF fonts cover Western European text, and Worktime tells you if other characters were replaced.
+
+## Install and use offline
+
+Worktime works offline after the first visit. To open it like an app, choose **Share → Add to Home Screen** in Safari on an iPhone or iPad, or **Install** in Chrome or Edge.
+
+Safari can delete a website's data after about a week without visits. Apps on the home screen are exempt. The installed app has its own storage in Safari and starts empty, so back up in the browser first, then restore the backup in the app.
+
+When you are online, Worktime loads the latest version. The offline copy contains only the app, never your shifts.
 
 ## Appearance
 
@@ -60,6 +80,8 @@ Worktime follows the light or dark setting on your device. To choose yourself, s
 Turn on **Settings → App lock** to encrypt shifts, notes and settings in this browser with a password of at least 12 characters. Worktime then locks when you close or reload the page, after 15 minutes without activity, or when you choose **Lock now**, which locks every open tab. An active timer keeps counting while locked, but you must unlock to take a break or clock out. Unsaved text in an open form is discarded when the app locks. Change the time under **Lock after** to 1, 5 or 15 minutes, or 1 hour.
 
 The password cannot be reset. If you forget it, choose **Forgot your password?** to erase the local data, then restore a backup. Backups never include the app lock password. A downloaded backup has its own optional password.
+
+On devices that support it, **Set up passkey** lets you unlock with Face ID, a fingerprint or the device passcode. Your password keeps working. Changing the password removes the passkey, so set it up again afterwards.
 
 ## Backups and imports
 
@@ -82,9 +104,11 @@ Date,Start,EndDate,End,Break_min,Note
 2026-03-18,08:00,2026-03-18,16:30,30,Office
 ```
 
+The optional `Project` column takes up to 60 characters.
+
 The import limit is 12 MiB per file, with up to 20,000 shifts or 8 MiB of records in the time log, 256 breaks per shift and 2,000 characters per note. The importer validates the entire file before asking for confirmation. Use the documented column names or a full export from an earlier release.
 
-CSV times are local. Worktime recalculates `Lunch_min` and `Work_min` on import. Recorded break timestamps are stored in `BreakIntervals`. Clear that field to use `Break_min` instead. Exported notes get an apostrophe before text that a spreadsheet could run as a formula. Import removes it. Use JSON for exact timestamps across time zones or daylight saving transitions.
+CSV times are local. Worktime recalculates `Lunch_min` and `Work_min` on import. Recorded break timestamps are stored in `BreakIntervals`. Clear that field to use `Break_min` instead. Exported notes and projects get an apostrophe before text that a spreadsheet could run as a formula. Import removes it. Use JSON for exact timestamps across time zones or daylight saving transitions.
 
 ## Testing and deployment
 
@@ -94,11 +118,13 @@ npm run build
 npm run preview
 ```
 
+The browser tests run against the build in Chromium, Firefox and WebKit, the engine behind Safari. Install the browsers once with `npx playwright install`, then run `npm run test:browser`. Passkeys and offline use are only tested in Chromium.
+
 Deploy the contents of `dist/` to a static HTTPS server. The build uses relative asset URLs so that it works in a project subdirectory.
 
 ## CI and delivery
 
-Pull requests to `main` run version validation, an npm audit that fails on high or critical advisories, tests and a production build on Node.js 24. Delivery runs only for the current commit on `main` after verification. Release and deployment jobs consume the built files without executing package scripts with write access.
+Pull requests to `main` run version validation, an npm audit that fails on high or critical advisories, tests and a production build on Node.js 24, and the browser tests. Delivery runs only for the current commit on `main` after verification. Release and deployment jobs consume the built files without executing package scripts with write access.
 
 Every verified main build updates the static files on `gh-pages`. To serve the site, open **Settings → Pages**, choose **GitHub Actions** as the source, then run **CI and delivery** on `main`. When Pages is disabled, the workflow stages the files and skips public deployment. The GitHub Actions token does not trigger branch-based Pages builds.
 

@@ -1,5 +1,8 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig } from 'vite'
 import { licenseHtml, licenseText, packages } from './scripts/licenses.js'
+import { serviceWorker } from './scripts/worker.js'
 import pkg from './package.json' with { type: 'json' }
 
 export default defineConfig({
@@ -23,6 +26,11 @@ export default defineConfig({
         res.end(licenseText())
       })
     },
+  }, {
+    name: 'offline-copy',
+    apply: 'build',
+    // Runs after every file is in place, because the worker lists their checksums.
+    writeBundle({ dir }) { writeFileSync(join(dir, 'sw.js'), serviceWorker(dir)) },
   }, {
     name: 'local-development',
     apply: 'serve',

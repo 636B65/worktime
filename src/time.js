@@ -12,6 +12,11 @@ export function dateKey(date) {
   return [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
 }
 
+export function fromKey(key) {
+  const [year, month, day] = key.split('-').map(Number)
+  return +new Date(year, month - 1, day)
+}
+
 export function dayStart(date, offset = 0) {
   const d = new Date(date)
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset).getTime()
@@ -53,6 +58,13 @@ export function duration(ms) {
   return Math.floor(ms / hour) + ' h ' + Math.floor(ms / minute % 60) + ' min'
 }
 
+// Shows a surplus or deficit as +1:30 or −0:45.
+export function signed(ms) {
+  const minutes = Math.trunc(ms / minute)
+  const size = Math.abs(minutes)
+  return (minutes > 0 ? '+' : minutes < 0 ? '−' : '') + Math.floor(size / 60) + ':' + pad(size % 60)
+}
+
 const overlap = (a, b, from, to) => Math.max(0, Math.min(b, to) - Math.max(a, from))
 
 // Split real breaks at midnight. For manual deductions only the total is known.
@@ -86,7 +98,9 @@ export function punch(entries, action, now, id) {
   const current = entries.find(e => e.end == null)
   if (action === 'start' && !current) {
     if (entries.some(e => e.end > now)) throw Error('Check the clock on your device.')
-    return [...entries, { id, start: now, end: null, breaks: [], note: '' }]
+    // Carry on with the latest project. The overview shows it and lets people change it.
+    const project = latestProject(entries)
+    return [...entries, { id, start: now, end: null, breaks: [], note: '', ...(project && { project }) }]
   }
   if (!current) throw new Error('There is no active shift.')
   const changed = structuredClone(current)
@@ -115,12 +129,26 @@ export function period(date, type, offset = 0) {
 }
 
 export const defaults = {
-  dailyHours: 8, autoLunch: false, lunchMinutes: 30, lunchAfter: 5,
+  // Minutes from Monday to Sunday. Each item applies from its date until the next one.
+  schedule: [{ from: '', week: [480, 480, 480, 480, 480, 0, 0] }],
+  autoLunch: false, lunchMinutes: 30, lunchAfter: 5,
+  // Without a date, the balance starts on the day of the first shift.
+  balanceFrom: '', balanceMinutes: 0,
+}
+
+export function weekOn(date, { schedule }) {
+  const key = dateKey(date)
+  return schedule.findLast(item => item.from <= key).week
+}
+
+// Without a date, the new hours replace all earlier ones.
+export function changeWeek(schedule, week, from) {
+  const kept = from ? schedule.filter(item => item.from < from) : []
+  return kept.at(-1)?.week.join() === week.join() ? kept : [...kept, { from, week }]
 }
 
 export function target(date, settings) {
-  const day = new Date(date).getDay()
-  return day === 0 || day === 6 ? 0 : settings.dailyHours * hour
+  return weekOn(date, settings)[(new Date(date).getDay() + 6) % 7] * minute
 }
 
 // One minimum break per local calendar day, even if it has several shifts.
@@ -164,4 +192,48 @@ export function summary(days, settings, { from, to }) {
     total.lunch += day.lunch
   }
   return total
+}
+
+export function balanceStart(entries, { balanceFrom }) {
+  if (balanceFrom) return fromKey(balanceFrom)
+  return entries.length ? dayStart(entries.reduce((first, e) => Math.min(first, e.start), Infinity)) : null
+}
+
+// Counts days that have ended. Today would otherwise begin every morning as a deficit.
+// Returns null for a period with no counted days.
+export function balance(days, settings, start, range, now) {
+  const from = Math.max(range.from, start ?? Infinity)
+  const to = Math.min(range.to, dayStart(now))
+  if (from >= to) return null
+  const { work, goal } = summary(days, settings, { from, to })
+  return work - goal
+}
+
+export function totalBalance(days, settings, start, to, now) {
+  return settings.balanceMinutes * minute + (balance(days, settings, start, { from: -Infinity, to }, now) ?? 0)
+}
+
+// The most recently used project first.
+export function projectNames(entries) {
+  return [...new Set([...entries].sort((a, b) => b.start - a.start).map(e => e.project).filter(Boolean))]
+}
+
+function latestProject(entries) {
+  return entries.reduce((last, e) => e.start > last.start ? e : last, { start: -1 }).project
+}
+
+// Reuse the spelling of an existing project so "acme" and "Acme" stay one project.
+export function projectName(text, known = []) {
+  const name = text.normalize('NFC').replace(/\s+/g, ' ').trim()
+  return known.find(other => other.toLowerCase() === name.toLowerCase()) ?? name
+}
+
+export function projectTotals(days, { from, to }) {
+  const totals = new Map()
+  for (const d of daysBetween(from, to)) {
+    for (const { entry, work } of days.get(d)?.parts ?? []) {
+      totals.set(entry.project ?? '', (totals.get(entry.project ?? '') ?? 0) + work)
+    }
+  }
+  return [...totals].sort((a, b) => b[1] - a[1])
 }
