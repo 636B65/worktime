@@ -351,3 +351,5 @@ dialog .buttons { margin-top: 25px; justify-content: flex-end }
 .settings h2 .badge { letter-spacing: 0 }
 .settings .buttons { flex-wrap: wrap }
 nav:empty { display: none }
+.danger { color: #b72b39; border-color: #ecc8cc }
+.danger:hover { background: #fdf1f2 }

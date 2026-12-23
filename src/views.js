@@ -248,6 +248,11 @@ function settings(s, locked) {
       <input type="file" id="file" hidden>
     </section>
     ${lockSettings(locked)}
+    <section class="panel">
+      <h2>${icon('Trash2',20)} Start over</h2>
+      <p>Erase all shifts, notes and settings from this browser${locked ? ' and turn off app lock' : ''}. Files you have downloaded are not affected.</p>
+      <div class="buttons">${action('erase','Trash2','Erase all data','danger')}</div>
+    </section>
   </div>`
 }
 
@@ -294,6 +299,12 @@ export function lockForm(mode) {
   return modal('Turn on app lock', `<p>Choose at least 12 characters and keep the password somewhere safe. <b>Worktime cannot reset it.</b> Back up your data first.</p>
     <button type="button" data-action="json">Back up current data</button>
     ${lockAccount}${newPassword('Password')}`, 'Turn on')
+}
+
+export function eraseForm(shifts) {
+  return modal('Erase all data?', `<p>This permanently removes ${shifts ? '<b>' + shifts + '</b>' : 'all shifts'}, any active timer, your settings and app lock from this browser. <b>You cannot undo this.</b> Only a backup can bring the data back.</p>
+    ${shifts ? '<button type="button" data-action="json">Back up current data</button>' : ''}
+    <label>Type ERASE to confirm<input type="text" name="confirm" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" required></label>`, 'Erase everything', true)
 }
 
 export function lockScreen() {
