@@ -17,6 +17,7 @@ Security fixes target the latest version on the default branch. See [releases](h
 - Encrypted backups and app lock use only symmetric cryptography. Known quantum attacks on RSA and elliptic curves do not apply, and AES-256 keeps a large security margin. Post-quantum algorithms such as ML-KEM replace public-key exchange, which Worktime does not use. The password is the weakest part, so choose a long, random one.
 - CSV exports and plain JSON backups are never encrypted. The backup password is separate from the app lock password. Worktime cannot reset or recover either.
 - Worktime has no account server or analytics. The host still receives normal web requests. Time records use the device clock and are editable. They cannot establish an independent audit trail.
+- **Erase all data** replaces the stored records with an empty time log. As with app lock, traces can remain in the browser's files or in device backups for a while. Clear the site data in the browser as well before handing over a device.
 - Back up data before clearing site storage or changing the site address. A restore replaces all records and settings after confirmation. Only import files from sources you trust.
 
 ## Maintaining the project

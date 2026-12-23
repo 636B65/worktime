@@ -4,7 +4,7 @@ import {
 import { clock, dateKey, dayStart, ledger, minute, newId, period, punch, timer, validate } from './time.js'
 import { decryptBackup, encryptBackup, isEncrypted } from './backup.js'
 import { checkLogSize, checkSize, exportCsv, importBackup, importCsv, maxBreaks, maxEntries, validateBackup, validSettings } from './transfer.js'
-import { editor, lockForm, lockScreen, modal, nav, passwordForm, view } from './views.js'
+import { editor, eraseForm, lockForm, lockScreen, modal, nav, passwordForm, view } from './views.js'
 
 const main = document.querySelector('main')
 const menu = document.querySelector('nav')
@@ -129,10 +129,12 @@ function removeLock() {
 }
 
 function confirmErase() {
-  openModal(modal('Erase all data?', `<p>This permanently removes all shifts, notes, settings and the password from this browser.
-    You can then restore a backup under Settings. Without a backup, the data is lost.</p>`, 'Erase everything', true), async () => {
+  // The number of shifts is unknown while the app is locked.
+  openModal(eraseForm(state && shiftCount(state.entries.length)), async form => {
+    if (form.elements.confirm.value.trim().toUpperCase() !== 'ERASE') throw Error('Type ERASE to confirm.')
     state = await erase()
     channel?.postMessage('changed')
+    page.anchor = Date.now()
     dialog.close()
     render()
     notify('All data erased')
