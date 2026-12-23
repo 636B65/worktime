@@ -22,9 +22,9 @@ function bytes(value, length) {
   return result
 }
 
-async function deriveKey(password, salt) {
-  if (!globalThis.crypto?.subtle) throw Error('Open Worktime over HTTPS to use encrypted backups.')
-  if (!password || password.length > 1024) throw Error('Enter your backup password.')
+export async function deriveKey(password, salt) {
+  if (!globalThis.crypto?.subtle) throw Error('Open Worktime over HTTPS to use encryption.')
+  if (!password || password.length > 1024) throw Error('Enter your password.')
   const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveKey'])
   return crypto.subtle.deriveKey(
     { name: 'PBKDF2', hash: 'SHA-256', iterations, salt }, key,

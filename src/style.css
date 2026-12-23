@@ -343,3 +343,11 @@ dialog .buttons { margin-top: 25px; justify-content: flex-end }
 .notices .components li { gap: 12px }
 .notices .components span { flex-shrink: 0 }
 .notices pre { white-space: pre-line; font: 14px/1.6 Inter, sans-serif; color: #42526b; padding-bottom: 16px; margin: 0 }
+[hidden] { display: none !important }
+.unlock { width: min(440px, 100%); margin: 6vh auto 0; padding: 28px }
+.unlock h1 { display: flex; align-items: center; gap: 11px; font-size: 24px }
+.unlock h1 svg { color: var(--blue) }
+.unlock .buttons { margin-top: 20px }
+.settings h2 .badge { letter-spacing: 0 }
+.settings .buttons { flex-wrap: wrap }
+nav:empty { display: none }
