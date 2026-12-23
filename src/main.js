@@ -1,4 +1,4 @@
-import { read, write } from './storage.js'
+import { keepStorage, read, write } from './storage.js'
 import { clock, dateKey, dayStart, ledger, minute, newId, period, punch, timer, validate } from './time.js'
 import { decryptBackup, encryptBackup, isEncrypted } from './backup.js'
 import { checkLogSize, checkSize, exportCsv, importBackup, importCsv, maxBreaks, maxEntries, validateBackup, validSettings } from './transfer.js'
@@ -9,6 +9,9 @@ const menu = document.querySelector('nav')
 const dialog = document.querySelector('dialog')
 const toast = document.querySelector('#toast')
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('worktime') : null
+// The only Trusted Types policy the page's CSP allows. Escape user data in views.js.
+const html = globalThis.trustedTypes?.createPolicy('worktime', { createHTML: text => text }) ??
+  { createHTML: text => text }
 let state, page, lastRender, onSubmit, editing, noticeTimeout
 
 function notify(message) {
@@ -27,7 +30,7 @@ function render() {
   const now = Date.now()
   lastRender = now
   const days = ledger(state.entries, state.settings, now)
-  main.innerHTML = view(state, days, now, page)
+  main.innerHTML = html.createHTML(view(state, days, now, page))
 }
 
 function navigate() {
@@ -41,7 +44,7 @@ function navigate() {
   if (location.hash && location.hash !== canonical) history.replaceState(null, '', canonical)
   page = { route, type, anchor: Date.now() }
   dialog.close()
-  menu.innerHTML = nav(route)
+  menu.innerHTML = html.createHTML(nav(route))
   render()
   window.scrollTo(0, 0)
 }
@@ -49,14 +52,15 @@ function navigate() {
 async function save(changes, message) {
   state = await write({ ...state, ...changes })
   channel?.postMessage(state.revision)
+  keepStorage()
   dialog.close()
   render()
   if (message) notify(message)
 }
 
-function openModal(html, submit) {
+function openModal(content, submit) {
   toast.textContent = ''
-  dialog.innerHTML = html
+  dialog.innerHTML = html.createHTML(content)
   onSubmit = submit
   if (!dialog.open) dialog.showModal()
   else dialog.querySelector('[autofocus], .primary')?.focus()

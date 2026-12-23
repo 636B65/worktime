@@ -87,6 +87,16 @@ function timeStamp(ms) {
 const minutes = ms => +(ms / minute).toFixed(6)
 const columns = ['Date', 'Start', 'EndDate', 'End', 'Break_min', 'Lunch_min', 'Work_min', 'Note', 'BreakIntervals']
 
+// Spreadsheets may split a note at line breaks, or at semicolons and tabs in some locales.
+// Quote anything that could then start a cell as a formula. Existing apostrophes gain one
+// more, so removing one on import restores the exact note.
+const formula = String.raw`(?=[" ]*[=+\-@\t\r＝＋－＠])`
+const cellStart = String.raw`(?<=^|[;,\t\r\n])`
+const unsafeCell = new RegExp(`${cellStart}('*)${formula}`, 'g')
+const quotedCell = new RegExp(`${cellStart}'('*)${formula}`, 'g')
+const quoteFormulas = note => note.replace(unsafeCell, "'$1")
+const unquoteFormulas = note => note.replace(quotedCell, '$1')
+
 export function exportCsv(state, now) {
   const amounts = new Map()
   for (const day of ledger(state.entries, state.settings, now).values()) {
@@ -98,9 +108,9 @@ export function exportCsv(state, now) {
     const { rest, work } = measure(e, now)
     const lunch = amounts.get(e) ?? 0
     return [dateKey(e.start), timeStamp(e.start), dateKey(e.end), timeStamp(e.end), minutes(rest),
-      minutes(lunch), minutes(work - lunch), e.note, e.breaks.length ? JSON.stringify(e.breaks) : '']
+      minutes(lunch), minutes(work - lunch), quoteFormulas(e.note), e.breaks.length ? JSON.stringify(e.breaks) : '']
   })
-  return '\uFEFF' + Papa.unparse({ fields: columns, data }, { delimiter: ',', escapeFormulae: true })
+  return '\uFEFF' + Papa.unparse({ fields: columns, data }, { delimiter: ',' })
 }
 
 function parseTime(date, time) {
@@ -138,7 +148,7 @@ export function importCsv(text, entries, now) {
     const e = {
       id: newId(), start: parseTime(row.Date, row.Start),
       end: parseTime(row.EndDate || row.Date, row.End), breaks,
-      note: (row.Note ?? '').replace(/^'(?=[=+@\-\t\r])/, ''),
+      note: unquoteFormulas(row.Note ?? ''),
     }
     if (!Array.isArray(breaks)) throw Error('Invalid break intervals.')
     if (!breaks.length) {

@@ -11,6 +11,17 @@ export async function read() {
   })
 }
 
+let requested = false
+
+// Ask the browser not to evict the time log when the device runs low on space.
+export async function keepStorage() {
+  if (requested || !navigator.storage?.persist) return
+  requested = true
+  try {
+    if (!await navigator.storage.persisted()) await navigator.storage.persist()
+  } catch { /* Records are still saved, without protection from eviction. */ }
+}
+
 // Check the revision inside the write transaction so two tabs can't overwrite one another.
 export async function write(state) {
   const db = await database

@@ -26,9 +26,10 @@ export default defineConfig({
   }, {
     name: 'local-development',
     apply: 'serve',
-    // Allow Vite's development connection only when serving the source tree.
+    // Allow Vite's development connection and error overlay only when serving the source tree.
     transformIndexHtml(html) {
       return html.replace("connect-src 'none'", "connect-src 'self' ws: wss:")
+        .replace("; require-trusted-types-for 'script'; trusted-types worktime", '')
     },
   }],
 })

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { decryptBackup, encryptBackup, isEncrypted } from '../src/backup.js'
-import { checkLogSize, checkSize, importBackup, importCsv, maxEntries, maxFileBytes, maxNote, validateBackup } from '../src/transfer.js'
+import { checkLogSize, checkSize, exportCsv, importBackup, importCsv, maxEntries, maxFileBytes, maxNote, validateBackup } from '../src/transfer.js'
 import { defaults, minute } from '../src/time.js'
 import { licenseHtml, licenseText, packages } from '../scripts/licenses.js'
 
@@ -29,6 +29,48 @@ test('the backup reader rejects unreadable files and incorrect passwords', async
   await assert.rejects(decryptBackup(backup, 'wrong password'), /Could not unlock/)
   await assert.rejects(decryptBackup({...backup, version: 2}, password), /Unsupported/)
   await assert.rejects(decryptBackup({...backup, ciphertext: ''}, password), /Could not unlock/)
+})
+
+test('passwords unlock backups regardless of how the device encodes accents', async () => {
+  const text = JSON.stringify(data)
+  const [composed, decomposed] = ['NFC', 'NFD'].map(form => 'lösenord på svenska'.normalize(form))
+  assert.notEqual(composed, decomposed)
+  for (const [saved, typed] of [[composed, decomposed], [decomposed, composed]]) {
+    assert.equal(await decryptBackup(JSON.parse(await encryptBackup(text, saved)), typed), text)
+  }
+  // Created by 0.2.0, which did not normalize passwords.
+  const salt = new Uint8Array(16)
+  const iv = new Uint8Array(12)
+  const encode = value => new TextEncoder().encode(value)
+  const raw = await crypto.subtle.importKey('raw', encode(decomposed), 'PBKDF2', false, ['deriveKey'])
+  const key = await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600_000,salt}, raw,
+    {name:'AES-GCM',length:256}, false, ['encrypt'])
+  const encrypted = await crypto.subtle.encrypt(
+    {name:'AES-GCM',iv,additionalData:encode('worktime-encrypted:v1')}, key, encode(text))
+  const base64 = value => Buffer.from(value).toString('base64')
+  const old = {format:'worktime-encrypted',version:1,kdf:'PBKDF2-SHA256',iterations:600_000,
+    cipher:'AES-256-GCM',salt:base64(salt),iv:base64(iv),ciphertext:base64(encrypted)}
+  for (const typed of [composed, decomposed]) assert.equal(await decryptBackup(old, typed), text)
+})
+
+test('CSV exports neutralize formulas in every possible cell and restore the exact note', () => {
+  const cases = {
+    '=1+1': "'=1+1",
+    '=1+1\nline 2': "'=1+1\nline 2",
+    'line 1\n@SUM(1)': "line 1\n'@SUM(1)",
+    'office;=1+1': "office;'=1+1",
+    'office;"=1+1"': "office;'\"=1+1\"",
+    'a\t -1': "a\t' -1",
+    "'=already quoted": "''=already quoted",
+    '\t\t=1': "'\t'\t'=1",
+    '＝1+1': "'＝1+1",
+    "Client's office, 9-5 & a=b": "Client's office, 9-5 & a=b",
+  }
+  for (const [note, safe] of Object.entries(cases)) {
+    const csv = exportCsv({ entries: [{ ...shift, note }], settings: defaults }, now)
+    assert.ok(csv.includes(safe.replaceAll('"', '""')), JSON.stringify(note))
+    assert.equal(importCsv(csv, [], now)[0].note, note)
+  }
 })
 
 test('check file size and record limits before replacing a time log', () => {
