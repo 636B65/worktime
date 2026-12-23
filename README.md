@@ -105,9 +105,16 @@ git add package.json package-lock.json
 git commit -m "chore: bump patch version"
 ```
 
-Merge the change into `main`. CI checks both manifests against existing version tags. An unpublished version creates a `vX.Y.Z` tag and GitHub release with generated notes, a deployable ZIP and a SHA-256 checksum. An unchanged version skips release creation. Lower versions fail validation. A version such as `1.0.0-rc.1` creates a prerelease. Build metadata is excluded from release identifiers. Do not tag manually before CI runs. Nothing is published to npm.
+Merge the change into `main`. CI checks both manifests against existing version tags. An unpublished version creates a `vX.Y.Z` tag and GitHub release with generated notes, a deployable ZIP, a SHA-256 checksum and signed build provenance. An unchanged version skips release creation. Lower versions fail validation. A version such as `1.0.0-rc.1` creates a prerelease. Build metadata is excluded from release identifiers. Do not tag manually before CI runs. Nothing is published to npm.
 
-Verify a downloaded release with `sha256sum -c worktime-vX.Y.Z.zip.sha256` in the same folder as the ZIP. Replace `X.Y.Z` with the release version.
+Releases from 0.3.1 are signed through [Sigstore](https://www.sigstore.dev/) with the identity of the CI workflow, so there is no private key to store or leak. Use the [GitHub CLI](https://cli.github.com/) to confirm that this repository built the ZIP from `main`:
+
+```sh
+gh attestation verify worktime-vX.Y.Z.zip --repo 636B65/worktime \
+  --signer-workflow 636B65/worktime/.github/workflows/ci.yml --source-ref refs/heads/main
+```
+
+Replace `X.Y.Z` with the release version. To use the downloaded signature, add `--bundle worktime-vX.Y.Z.zip.intoto.jsonl`. The checksum only detects a damaged download. Check it with `sha256sum -c worktime-vX.Y.Z.zip.sha256`.
 
 ## Dependency and code security
 

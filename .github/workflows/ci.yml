@@ -80,26 +80,40 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write # Identifies this workflow to Sigstore.
+      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web
           path: dist
-      - name: Publish the tested site and checksum
+      - name: Package the tested site
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          archive="worktime-$TAG.zip"
+          (cd dist && zip -qr "../$archive" .)
+          sha256sum "$archive" > "$archive.sha256"
+      - name: Sign the build provenance
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: worktime-${{ needs.verify.outputs.tag }}.zip
+      - name: Publish the site, checksum and signature
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.verify.outputs.tag }}
           PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: |
           archive="worktime-$TAG.zip"
-          (cd dist && zip -qr "../$archive" .)
-          sha256sum "$archive" > "$archive.sha256"
+          cp "$BUNDLE" "$archive.intoto.jsonl"
           flags=()
           if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
-          gh release create "$TAG" "$archive" "$archive.sha256" \
+          gh release create "$TAG" "$archive" "$archive.sha256" "$archive.intoto.jsonl" \
             --target "$GITHUB_SHA" --title "Worktime $TAG" --generate-notes \
-            --notes "Download the web build below and extract it to a static HTTPS server. The SHA-256 file verifies the archive." \
+            --notes "Download the web build below and extract it to a static HTTPS server. Run gh attestation verify $archive --repo $GH_REPO to confirm that this repository built it." \
             "${flags[@]}"
 
   stage:
