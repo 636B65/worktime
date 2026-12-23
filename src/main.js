@@ -12,6 +12,8 @@ const channel = 'BroadcastChannel' in window ? new BroadcastChannel('worktime') 
 // The only Trusted Types policy the page's CSP allows. Escape user data in views.js.
 const html = globalThis.trustedTypes?.createPolicy('worktime', { createHTML: text => text }) ??
   { createHTML: text => text }
+const routeNames = ['overview', 'reports', 'log', 'settings', 'about']
+const periodTypes = ['week', 'month', 'year']
 let state, page, lastRender, onSubmit, editing, noticeTimeout
 
 function notify(message) {
@@ -35,11 +37,11 @@ function render() {
 
 function navigate() {
   toast.textContent = ''
-  let [route, type] = location.hash.slice(1).split('/')
-  if (!['overview','reports','log','settings','about'].includes(route)) route = 'overview'
-  if (route !== 'reports' || !['week','month','year'].includes(type)) {
-    type = route === 'log' ? 'month' : 'week'
-  }
+  // Use our own constants so text from the URL never reaches the HTML.
+  const [hashRoute, hashType] = location.hash.slice(1).split('/')
+  const route = routeNames.find(name => name === hashRoute) ?? 'overview'
+  const type = route === 'log' ? 'month'
+    : route === 'reports' ? periodTypes.find(name => name === hashType) ?? 'week' : 'week'
   const canonical = '#' + route + (route === 'reports' ? '/' + type : '')
   if (location.hash && location.hash !== canonical) history.replaceState(null, '', canonical)
   page = { route, type, anchor: Date.now() }
