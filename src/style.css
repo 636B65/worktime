@@ -144,7 +144,12 @@ input:not([type=checkbox],[type=file]) {
   display: block; width: 100%; min-width: 0; padding: 10px 11px; font-size: 16px; height: 46px;
   border: 1px solid #cfdae7; background: white; border-radius: 9px; margin-top: 7px; font-weight: 450;
 }
-input::-webkit-date-and-time-value { text-align: left }
+/* iOS Safari leaves padding and borders out of the size of date and time fields, so the wrapper has them. */
+.field { display: block; padding-inline: 11px; border: 1px solid #cfdae7; background: white; border-radius: 9px; margin-top: 7px }
+.field input:not([type=checkbox],[type=file]) { appearance: none; padding: 0; border: 0; margin: 0; height: 44px; line-height: 44px; background: none; outline: none }
+.field:focus-within { outline: 3px solid #78abff; outline-offset: 2px }
+input::-webkit-date-and-time-value { text-align: left; margin: 0 }
+#modal-title:focus { outline: none }
 fieldset { padding: 0; margin: 0; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; border: none }
 fieldset:disabled { opacity: .55 }
 .switch { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-top: 20px; font-size: 16px }
@@ -285,6 +290,7 @@ dialog .buttons { margin-top: 25px; justify-content: flex-end }
   dialog form { padding-inline: 14px }
   fieldset { gap: 8px }
   input:not([type=checkbox],[type=file]) { padding-inline: 4px }
+  .field { padding-inline: 4px }
   .log .panel-head h2 { font-size: 15px }
   .log .panel-head { gap: 5px; padding-inline: 10px }
   .log .range { padding-inline: 2px }

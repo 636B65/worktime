@@ -271,7 +271,9 @@ export function view(state, days, now, {route, type, anchor}, locked) {
 }
 
 export function modal(title, body, submit, danger = false) {
-  return `<form id="modal"><div class="modal-head"><h2 id="modal-title">${title}</h2>${smallButton('close','X','Close')}</div>
+  // Without a field to focus, start at the heading instead of the close button.
+  const focus = body.includes(' autofocus>') ? '' : ' tabindex="-1" autofocus'
+  return `<form id="modal"><div class="modal-head"><h2 id="modal-title"${focus}>${title}</h2>${smallButton('close','X','Close')}</div>
     ${body}<div class="error" role="alert"></div>
     <div class="buttons">${action('close','X','Cancel')}<button class="primary ${danger ? 'stop' : ''}">${submit}</button></div></form>`
 }
@@ -335,12 +337,12 @@ export function editor(entry, date, now, settings) {
   const start = entry?.start ?? Math.max(date, Math.min(+new Date(dateKey(date) + 'T08:00'), end - hour))
   const rest = entry ? Math.floor(measure(entry, now).rest / minute) : 0
   const fields = `<fieldset>
-      <label>Start date<input type="date" min="1970-01-01" name="startDate" required value="${dateKey(start)}" max="${dateKey(now)}"></label>
-      <label>End date<input type="date" min="1970-01-01" name="endDate" required value="${dateKey(end)}" max="${dateKey(now)}"></label>
+      <label>Start date<span class="field"><input type="date" min="1970-01-01" name="startDate" required value="${dateKey(start)}" max="${dateKey(now)}"></span></label>
+      <label>End date<span class="field"><input type="date" min="1970-01-01" name="endDate" required value="${dateKey(end)}" max="${dateKey(now)}"></span></label>
     </fieldset>
     <fieldset>
-      <label>Start<input type="time" name="start" required value="${clock(start)}"></label>
-      <label>End<input type="time" name="end" required value="${clock(end)}"></label>
+      <label>Start<span class="field"><input type="time" name="start" required value="${clock(start)}"></span></label>
+      <label>End<span class="field"><input type="time" name="end" required value="${clock(end)}"></span></label>
     </fieldset>
     <label>Break (minutes)<input type="number" name="rest" required min="0" value="${rest}"></label>
     ${settings.autoLunch ? '<p>Automatic lunch deduction is on. Enter only breaks you have already taken.</p>' : ''}
