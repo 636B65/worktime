@@ -38,7 +38,7 @@
     <div class="report-row columns"><span>${r===`year`?`Month`:`Day`}</span><span>All breaks</span><span>Target</span><span>Time worked</span></div>
     ${s}</section>`}function as(){let e=`https://github.com/636B65/worktime`,t={"@fontsource-variable/inter":[`Inter`,`Typeface`],idb:[`idb`,`Browser storage`],lucide:[`Lucide`,`Icons`],papaparse:[`Papa Parse`,`CSV files`]},n=[{name:`@fontsource-variable/inter`,version:`5.3.2`,license:`OFL-1.1`,dev:!1},{name:`idb`,version:`8.0.4`,license:`ISC`,dev:!1},{name:`lucide`,version:`1.96.0`,license:`ISC`,dev:!1},{name:`papaparse`,version:`5.7.2`,license:`MIT`,dev:!1}].map(({name:e,version:n,license:r})=>{let[i,a]=t[e]??[e,``];return`<li><div><b>${U(i)}</b><small>${U(a)} · v${U(n)}</small></div>
       <span>${U(r)}</span></li>`}).join(``);return`<section class="hero intro">
-      <h2>Worktime <span class="badge">v0.3.0</span></h2>
+      <h2>Worktime <span class="badge">v0.3.1</span></h2>
       <p>Track your work hours and breaks on your phone or computer. Compare your totals with weekly, monthly and yearly targets.</p>
       <a class="text-link" href="${e}">View project on GitHub ${H(`ExternalLink`,16)}</a>
     </section>

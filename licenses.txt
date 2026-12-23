@@ -1,4 +1,4 @@
-Worktime 0.3.0
+Worktime 0.3.1
 
 ----------------------------------------
 
@@ -87,6 +87,7 @@ https://github.com/actions/setup-node/tree/8fccf151e3ba8038c300f83b40c8fd1e94f9c
 https://github.com/actions/upload-artifact/tree/cf430e030ddbb5b0abf93d22962f4752f3646cd9 (MIT)
 https://github.com/actions/upload-pages-artifact/tree/184611a949513b20f61dfa428290541c8711cfdf (MIT)
 https://github.com/actions/download-artifact/tree/9000827ccba6bdab643e8b6fd33ac0654aef8333 (MIT)
+https://github.com/actions/attest/tree/1e69f48acb82d1966a394da916b4c1698aa569d6 (MIT)
 https://github.com/actions/deploy-pages/tree/368f82528645a54fb793d4d04e342629a3f51346 (MIT)
 https://github.com/ossf/scorecard-action/tree/23f22cd43608bae7a1f1fa2603d7314dee9538a5 (Apache-2.0)
 
