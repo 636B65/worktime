@@ -73,4 +73,4 @@ Verify a downloaded release with `sha256sum -c worktime-vX.Y.Z.zip.sha256` in th
 ## Dependency and code security
 
 - Dependabot checks npm dependencies and GitHub Actions weekly on Mondays. Compatible minor and patch updates are grouped per ecosystem. Enable Dependabot alerts and security updates separately in the repository security settings.
-- CodeQL checks JavaScript and Actions on pull requests to `main`, pushes to `main` and every Tuesday. It can also run manually. Private repositories need GitHub Code Security with advanced setup. If code scanning is disabled, the availability check emits a warning and the analysis jobs are skipped. Verify the analysis jobs themselves before treating a run as a completed scan.
+- GitHub manages CodeQL through its default setup for JavaScript/TypeScript and GitHub Actions. Review results under **Security → Code scanning**. To switch to a custom CodeQL workflow, first change the repository to advanced setup.
