@@ -33,7 +33,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      - name: Check dependency advisories
+        run: npm audit --audit-level=high
       - name: Validate SemVer and lockfile
         id: version
         run: node scripts/version.js | tee -a "$GITHUB_OUTPUT"
@@ -58,9 +60,6 @@ jobs:
             echo "::warning::Pages is disabled. The static build will be staged on gh-pages."
             echo "To deploy, enable Pages with GitHub Actions as the source, then run this workflow on main." >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Package third-party licences
-        if: steps.site.outputs.current == 'true'
-        run: cat node_modules/{lucide,papaparse,idb,@fontsource-variable/inter}/LICENSE > dist/licenses.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.site.outputs.current == 'true'
         with:
@@ -126,7 +125,7 @@ jobs:
           git rm -r --ignore-unmatch assets
           cp -R ../dist/. .
           touch .nojekyll
-          git add assets index.html mark.svg licenses.txt .nojekyll
+          git add assets index.html mark.svg licenses.html licenses.txt .nojekyll
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -1,7 +1,8 @@
+import { maxNote } from './transfer.js'
 import {
   createElement, LayoutGrid, ListClock, ChartNoAxesColumn, Settings, CalendarDays, CalendarRange,
   ChevronLeft, ChevronRight, Play, Square, Coffee, Plus, Pencil, X, Trash2,
-  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson,
+  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson, Info, ShieldCheck, ExternalLink, BookOpen, LockKeyhole,
 } from 'lucide'
 import {
   clock, dateKey, dayStart, daysBetween, duration, hour, measure, minute, monthStart, paused,
@@ -10,7 +11,7 @@ import {
 
 const icons = { LayoutGrid, ListClock, ChartNoAxesColumn, Settings, CalendarDays, CalendarRange,
   ChevronLeft, ChevronRight, Play, Square, Coffee, Plus, Pencil, X, Trash2,
-  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson }
+  Download, Upload, Check, Database, Timer, FileSpreadsheet, FileJson, Info, ShieldCheck, ExternalLink, BookOpen, LockKeyhole }
 export function icon(name, size = 18) {
   return createElement(icons[name], { width: size, height: size, 'aria-hidden': 'true' }).outerHTML
 }
@@ -20,7 +21,8 @@ export const escape = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&
 
 const routes = {
   overview: ['Overview', 'LayoutGrid'], log: ['Time log', 'ListClock'],
-  reports: ['Reports', 'ChartNoAxesColumn'], settings: ['Settings', 'Settings']
+  reports: ['Reports', 'ChartNoAxesColumn'], settings: ['Settings', 'Settings'],
+  about: ['About', 'Info']
 }
 export function nav(route) {
   return Object.entries(routes).map(([id, [label, symbol]]) =>
@@ -76,7 +78,7 @@ function hero(state, days, now) {
 
 function progress(work, goal) {
   const value = goal ? Math.min(100, 100 * work / goal) : 0
-  return `<div class="track"><div style="width:${value}%"></div></div>`
+  return `<progress class="track" aria-label="Time target" max="100" value="${value}"></progress>`
 }
 
 function cards(state, days, now) {
@@ -124,7 +126,7 @@ function rows(days, now, range, onlyLogged) {
     return day.parts.map(({entry, rest, lunch, work}) => {
       const start = entry.start < d ? '00:00' : clock(entry.start)
       const stop = (entry.end ?? now) >= dayStart(d, 1) ? '24:00' : entry.end ? clock(entry.end) : 'Ongoing'
-      const edit = entry.end ? smallButton('edit', 'Pencil', 'Edit shift for ' + shortDate(d), `data-id="${entry.id}"`) :
+      const edit = entry.end ? smallButton('edit', 'Pencil', 'Edit shift for ' + shortDate(d), `data-id="${escape(entry.id)}"`) :
         `<a class="icon" href="#overview" aria-label="View active shift">${icon('Timer')}</a>`
       return `<div class="row">
         <div>${label}${entry.note ? `<div class="note">${escape(entry.note)}</div>` : ''}</div>
@@ -171,29 +173,68 @@ function reports(state, days, now, type, range) {
     ${body}</section>`
 }
 
+function about() {
+  const repository = 'https://github.com/636B65/worktime'
+  const descriptions = {
+    '@fontsource-variable/inter': ['Inter', 'Typeface'],
+    idb: ['idb', 'Browser storage'],
+    lucide: ['Lucide', 'Icons'],
+    papaparse: ['Papa Parse', 'CSV files'],
+  }
+  const components = __COMPONENTS__.map(({ name, version, license }) => {
+    const [label, purpose] = descriptions[name] ?? [name, '']
+    return `<li><div><b>${escape(label)}</b><small>${escape(purpose)} · v${escape(version)}</small></div>
+      <span>${escape(license)}</span></li>`
+  }).join('')
+  return `<section class="hero intro">
+      <h2>Worktime <span class="badge">v${__APP_VERSION__}</span></h2>
+      <p>Track your work hours and breaks on your phone or computer. Compare your totals with weekly, monthly and yearly targets.</p>
+      <a class="text-link" href="${repository}">View project on GitHub ${icon('ExternalLink', 16)}</a>
+    </section>
+    <div class="about-grid">
+      <section class="panel">
+        <h2>${icon('Timer',21)} How it works</h2>
+        <p>Clock in when you start. You can close the tab or lock your phone. Return to this browser to take a break or clock out. Use the time log to add or correct a shift.</p>
+        <p>Worktime uses your device clock. Your records are editable and intended for personal tracking.</p>
+        <h2>${icon('ShieldCheck',21)} Your privacy</h2>
+        <p>No account is required. Worktime stores shifts and notes locally in this browser without syncing them to a server. Anyone with access to this browser profile can see them.</p>
+        <p>Clearing site data can erase your records. Save a password-protected backup before switching devices. Password protection applies to the downloaded backup only.</p>
+        <a class="text-link" href="#settings">Backup settings ${icon('ChevronRight',16)}</a>
+      </section>
+      <section class="panel">
+        <h2>${icon('BookOpen',21)} Open source licenses</h2>
+        <p>Worktime is released under the <a href="${repository}/blob/main/LICENSE.md">MIT License</a>. You can use, modify and share it with its copyright and license notice.</p>
+        <ul class="components">${components}</ul>
+        <p>Some Lucide icons come from Feather and carry a separate MIT notice. Each component keeps its own license.</p>
+        <a class="text-link" href="./licenses.html">All components and notices ${icon('ChevronRight',16)}</a>
+      </section>
+    </div>`
+}
+
 function settings(s) {
   return `<div class="settings">
     <form class="panel" id="settings">
       <h2>${icon('Timer',21)} Work schedule</h2>
-      <label>Daily target (hours)<input name="dailyHours" type="number" step="0.25" min="0" max="24" required value="${s.dailyHours}"></label>
+      <label>Daily target (hours)<input name="dailyHours" type="number" step="0.25" min="0" max="24" required value="${escape(s.dailyHours)}"></label>
       <p>The target applies Monday to Friday, including public holidays.</p>
       <label class="switch">Automatic lunch deduction<input type="checkbox" name="autoLunch" ${s.autoLunch ? 'checked' : ''}></label>
       <fieldset ${s.autoLunch ? '' : 'disabled'}>
-        <label>Lunch (minutes)<input name="lunchMinutes" type="number" min="1" max="720" required value="${s.lunchMinutes}"></label>
-        <label>After (hours)<input name="lunchAfter" type="number" min="0" max="24" step="0.25" required value="${s.lunchAfter}"></label>
+        <label>Lunch (minutes)<input name="lunchMinutes" type="number" min="1" max="720" required value="${escape(s.lunchMinutes)}"></label>
+        <label>After (hours)<input name="lunchAfter" type="number" min="0" max="24" step="0.25" required value="${escape(s.lunchAfter)}"></label>
       </fieldset>
       <p>Once your total shift time for the day exceeds this limit, Worktime deducts lunch once. Recorded breaks count towards lunch. Changes also apply to past shifts.</p>
       <button class="primary">${icon('Check')} Save settings</button>
     </form>
     <section class="panel">
       <h2>${icon('Database',20)} Backup and restore</h2>
-      <p>Your data stays in this browser. Save a backup before clearing site data or switching devices.</p>
+      <p>Anyone using this browser profile can see your shifts. Use a separate profile on shared devices and back up your data before clearing site storage.</p>
       <h3>${icon('FileJson')} JSON</h3>
-      <p>Includes all shifts, the active timer and your settings. Restoring a backup replaces your local data.</p>
-      <div class="buttons">${action('json','Download','Back up')}${action('restore','Upload','Restore')}</div>
+      <p>Back up all shifts, your timer and settings with an optional password. Restoring replaces your local data after confirmation.</p>
+      <div class="buttons">${action('json','LockKeyhole','Back up')}${action('restore','Upload','Restore')}</div>
       <h3>${icon('FileSpreadsheet')} CSV</h3>
-      <p>Export completed shifts or import new ones. Shifts cannot overlap. Worktime recalculates lunch deductions using your settings.</p>
+      <p>CSV files are not encrypted. Import adds completed shifts and recalculates lunch deductions. Shifts cannot overlap.</p>
       <div class="buttons">${action('csv','Download','Export')}${action('import','Upload','Import')}</div>
+      <p class="limits">Import up to 12 MiB per file. The log holds up to 20,000 shifts or 8 MiB of records.</p>
       <input type="file" id="file" hidden>
     </section>
   </div>`
@@ -208,6 +249,7 @@ export function view(state, days, now, {route, type, anchor}) {
   if (route === 'log') body = log(days, now, range, true)
   else if (route === 'reports') body = reports(state, days, now, type, range)
   else if (route === 'settings') body = settings(state.settings)
+  else if (route === 'about') body = about()
   else body = hero(state, days, now) + cards(state, days, now) + log(days, now, range)
   return `<div class="heading"><h1>${routes[route][0]}</h1>${right}</div>${body}`
 }
@@ -216,6 +258,18 @@ export function modal(title, body, submit, danger = false) {
   return `<form id="modal"><div class="modal-head"><h2 id="modal-title">${title}</h2>${smallButton('close','X','Close')}</div>
     ${body}<div class="error" role="alert"></div>
     <div class="buttons">${action('close','X','Cancel')}<button class="primary ${danger ? 'stop' : ''}">${submit}</button></div></form>`
+}
+
+export function passwordForm(create) {
+  const hint = create
+    ? 'Choose at least 12 characters. Keep the password somewhere safe. Worktime cannot recover it.'
+    : 'Enter the password used to create this backup. You can review the number of shifts before restoring.'
+  const body = `<p>${hint}</p>
+    <label>Backup password<input type="password" autocomplete="${create ? 'new' : 'current'}-password"
+      name="password" minlength="${create ? 12 : 1}" maxlength="1024" required autofocus></label>
+    ${create ? `<label>Confirm password<input type="password" name="confirm" autocomplete="new-password" maxlength="1024" required></label>
+      <button class="plain" data-action="plain" type="button">Download without encryption</button>` : ''}`
+  return modal(create ? 'Back up your data' : 'Unlock backup', body, create ? 'Encrypt and save' : 'Unlock')
 }
 
 export function editor(entry, date, now, settings) {
@@ -232,7 +286,7 @@ export function editor(entry, date, now, settings) {
     </fieldset>
     <label>Break (minutes)<input type="number" name="rest" required min="0" value="${rest}"></label>
     ${settings.autoLunch ? '<p>Automatic lunch deduction is on. Enter only breaks you have already taken.</p>' : ''}
-    <label>Note (optional)<input name="note" type="text" value="${escape(entry?.note ?? '')}"></label>
+    <label>Note (optional)<input name="note" type="text" maxlength="${maxNote}" value="${escape(entry?.note ?? '')}"></label>
     ${entry ? action('delete','Trash2','Delete shift','remove') : ''}`
   return modal(entry ? 'Edit shift' : 'Add time', fields, 'Save shift')
 }
