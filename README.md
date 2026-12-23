@@ -1,5 +1,32 @@
 # Worktime
 
+[![CI and delivery](https://github.com/636B65/worktime/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/636B65/worktime/actions/workflows/ci.yml)
+[![Website status](https://img.shields.io/website?url=https%3A%2F%2F636b65.github.io%2Fworktime%2F&label=website)](https://636b65.github.io/worktime/)
+[![Pages deployment](https://img.shields.io/github/deployments/636B65/worktime/github-pages?label=pages)](https://github.com/636B65/worktime/deployments)
+
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/636B65/worktime/badge)](https://scorecard.dev/viewer/?uri=github.com/636B65/worktime)
+[![CodeQL](https://github.com/636B65/worktime/actions/workflows/github-code-scanning/codeql/badge.svg?branch=main)](https://github.com/636B65/worktime/actions/workflows/github-code-scanning/codeql)
+[![Dependabot updates](https://github.com/636B65/worktime/actions/workflows/dependabot/dependabot-updates/badge.svg)](https://github.com/636B65/worktime/actions/workflows/dependabot/dependabot-updates)
+[![App lock: AES-256-GCM](https://img.shields.io/badge/app_lock-AES--256--GCM-117554)](SECURITY.md#data-handling)
+[![Trusted Types: enforced](https://img.shields.io/badge/Trusted_Types-enforced-117554)](SECURITY.md)
+[![Tracking: none](https://img.shields.io/badge/tracking-none-117554)](SECURITY.md#data-handling)
+
+[![Latest release](https://img.shields.io/github/v/release/636B65/worktime)](https://github.com/636B65/worktime/releases/latest)
+[![Release date](https://img.shields.io/github/release-date/636B65/worktime)](https://github.com/636B65/worktime/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/636B65/worktime/total)](https://github.com/636B65/worktime/releases)
+[![Semantic Versioning 2.0.0](https://img.shields.io/badge/SemVer-2.0.0-215ce4)](https://semver.org/)
+[![MIT License](https://img.shields.io/github/license/636B65/worktime)](LICENSE.md)
+
+[![Last commit](https://img.shields.io/github/last-commit/636B65/worktime/main)](https://github.com/636B65/worktime/commits/main)
+[![Commit activity](https://img.shields.io/github/commit-activity/m/636B65/worktime)](https://github.com/636B65/worktime/graphs/commit-activity)
+[![Open issues](https://img.shields.io/github/issues/636B65/worktime)](https://github.com/636B65/worktime/issues)
+[![Open pull requests](https://img.shields.io/github/issues-pr/636B65/worktime)](https://github.com/636B65/worktime/pulls)
+[![Top language](https://img.shields.io/github/languages/top/636B65/worktime)](https://github.com/636B65/worktime/search?q=repo%3A636B65%2Fworktime+language%3AJavaScript&type=code)
+[![Code size](https://img.shields.io/github/languages/code-size/636B65/worktime)](https://github.com/636B65/worktime)
+[![Node.js 24](https://img.shields.io/badge/Node.js-24-5fa04e?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Built with Vite](https://img.shields.io/badge/built_with-Vite-646cff?logo=vite&logoColor=white)](https://vite.dev/)
+[![GitHub stars](https://img.shields.io/github/stars/636B65/worktime)](https://github.com/636B65/worktime/stargazers)
+
 Worktime is a mobile-first time tracker for the web. It stores shifts and settings in IndexedDB in the current browser. No sign-in or backend is required.
 
 [Open Worktime](https://636b65.github.io/worktime/) · [About](https://636b65.github.io/worktime/#about) · [Component licenses](https://636b65.github.io/worktime/licenses.html)
@@ -85,6 +112,7 @@ Verify a downloaded release with `sha256sum -c worktime-vX.Y.Z.zip.sha256` in th
 ## Dependency and code security
 
 - Dependabot checks npm dependencies and GitHub Actions weekly on Mondays. Compatible minor and patch updates are grouped per ecosystem. Enable Dependabot alerts and security updates separately in the repository security settings.
+- [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/636B65/worktime) rates the repository's security practices on every push to `main` and weekly. The results are public.
 - GitHub manages CodeQL through its default setup for JavaScript/TypeScript and GitHub Actions. Review results under **Security → Code scanning**. To switch to a custom CodeQL workflow, first change the repository to advanced setup.
 
 ## License and credits

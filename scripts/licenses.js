@@ -11,9 +11,14 @@ export const packages = Object.entries(lock.packages).filter(([path]) => path).m
   return { name, version: item.version, license: item.license, dev: Boolean(item.dev) }
 })
 
-const workflow = read('.github/workflows/ci.yml')
-const actions = [...new Set([...workflow.matchAll(/uses: (actions\/[\w-]+)@([0-9a-f]{40})/g)]
-  .map(([, repo, ref]) => 'https://github.com/' + repo + '/tree/' + ref + ' (MIT)'))]
+const workflows = ['ci.yml', 'scorecard.yml'].map(file => read('.github/workflows/' + file)).join('\n')
+const actionLicenses = { actions: 'MIT', ossf: 'Apache-2.0' }
+const actions = [...new Set([...workflows.matchAll(/uses: ([\w-]+\/[\w-]+)@([0-9a-f]{40})/g)]
+  .map(([, repo, ref]) => {
+    const license = actionLicenses[repo.split('/')[0]]
+    if (!license) throw Error('Review the license for ' + repo)
+    return 'https://github.com/' + repo + '/tree/' + ref + ' (' + license + ')'
+  }))]
 
 export function licenseText() {
   const parts = ['Worktime ' + pkg.version, read('LICENSE.md').trim()]
@@ -54,9 +59,9 @@ export function licenseHtml() {
     group('Build and test packages', list(true)),
     notice('Vite core', read('node_modules/vite/LICENSE.md').split('# Licenses of bundled dependencies')[0]),
     group('GitHub Actions', '<ul class="components">' + actions.map(action => {
-      const url = action.split(' ')[0]
+      const [url, license] = action.split(' ')
       const repo = url.split('/tree/')[0].split('github.com/')[1]
-      return `<li><a class="text-link" href="${escape(url)}">${escape(repo)}</a><span>MIT</span></li>`
+      return `<li><a class="text-link" href="${escape(url)}">${escape(repo)}</a><span>${escape(license.slice(1, -1))}</span></li>`
     }).join('') + '</ul>'),
   ].join('\n')
 }
