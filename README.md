@@ -30,7 +30,7 @@ Use **Settings → Backup and restore** to download a JSON backup regularly. It 
 
 Plain JSON backups from earlier releases still work. **Download without encryption** and CSV produce readable files. Password protection only covers the encrypted download. Anyone using the same browser profile can view the local records. See [SECURITY.md](SECURITY.md) for advice on shared devices and reporting concerns.
 
-Data does not sync between devices, browser profiles or origins. Clearing site data, leaving private browsing or browser storage cleanup may erase your records. Back up your data before switching browsers or moving to a new address.
+Data does not sync between devices, browser profiles or origins. Clearing site data, leaving private browsing or browser storage cleanup may erase your records. Worktime asks the browser for persistent storage when you first save, which the browser may decline. Back up your data before switching browsers or moving to a new address.
 
 CSV exports contain completed shifts. Importing adds shifts to the time log. Invalid or overlapping shifts cancel the entire import. Use UTF-8 and separate columns with commas, semicolons or tabs. The required columns are `Date`, `Start` and `End`. Provide `EndDate` for overnight shifts.
 
@@ -41,7 +41,7 @@ Date,Start,EndDate,End,Break_min,Note
 
 The import limit is 12 MiB per file, with up to 20,000 shifts or 8 MiB of records in the time log, 256 breaks per shift and 2,000 characters per note. The importer validates the entire file before asking for confirmation. Use the documented column names or a full export from an earlier release.
 
-CSV times are local. Worktime recalculates `Lunch_min` and `Work_min` on import. Recorded break timestamps are stored in `BreakIntervals`. Clear that field to use `Break_min` instead. Use JSON for exact timestamps across time zones or daylight saving transitions.
+CSV times are local. Worktime recalculates `Lunch_min` and `Work_min` on import. Recorded break timestamps are stored in `BreakIntervals`. Clear that field to use `Break_min` instead. Exported notes get an apostrophe before text that a spreadsheet could run as a formula. Import removes it. Use JSON for exact timestamps across time zones or daylight saving transitions.
 
 ## Testing and deployment
 

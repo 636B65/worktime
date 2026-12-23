@@ -32,11 +32,12 @@ async function deriveKey(password, salt) {
   )
 }
 
+// Devices can encode letters such as å and é differently. Use one form for new backups.
 export async function encryptBackup(plaintext, password) {
   if (password.length < 12) throw Error('Use at least 12 characters.')
   const salt = crypto.getRandomValues(new Uint8Array(16))
   const iv = crypto.getRandomValues(new Uint8Array(12))
-  const key = await deriveKey(password, salt)
+  const key = await deriveKey(password.normalize('NFC'), salt)
   const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, encoder.encode(plaintext))
   return JSON.stringify({
     format, version: 1, kdf: 'PBKDF2-SHA256', iterations, cipher: 'AES-256-GCM',
@@ -56,11 +57,13 @@ export async function decryptBackup(data, password) {
   const salt = bytes(data.salt, 16)
   const iv = bytes(data.iv, 12)
   const ciphertext = bytes(data.ciphertext)
-  const key = await deriveKey(password, salt)
-  try {
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData }, key, ciphertext)
-    return new TextDecoder('utf-8', { fatal: true }).decode(plain)
-  } catch {
-    throw Error('Could not unlock this backup. Check your password and the file.')
+  // Worktime 0.2.0 used the password exactly as typed, so try the other forms as well.
+  for (const form of new Set([password.normalize('NFC'), password, password.normalize('NFD')])) {
+    const key = await deriveKey(form, salt)
+    try {
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData }, key, ciphertext)
+      return new TextDecoder('utf-8', { fatal: true }).decode(plain)
+    } catch { /* Try the next form. */ }
   }
+  throw Error('Could not unlock this backup. Check your password and the file.')
 }
