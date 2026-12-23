@@ -1,4 +1,4 @@
-name: CI
+name: CI and delivery
 on:
   pull_request:
     branches: [main]
@@ -11,21 +11,141 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
     name: Test and build
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      publish: ${{ steps.version.outputs.publish }}
+      current: ${{ steps.site.outputs.current }}
+      pages: ${{ steps.site.outputs.pages }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Validate SemVer and lockfile
+        id: version
+        run: node scripts/version.js | tee -a "$GITHUB_OUTPUT"
+        shell: bash
       - run: npm test
       - run: npm run build
+      - name: Check deployment target
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        id: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "Skipping delivery of an outdated build." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "current=true" >> "$GITHUB_OUTPUT"
+          pages=$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_pages)
+          echo "pages=$pages" >> "$GITHUB_OUTPUT"
+          if [[ "$pages" != true ]]; then
+            echo "::warning::Pages is disabled. The static build will be staged on gh-pages."
+            echo "To deploy, enable Pages with GitHub Actions as the source, then run this workflow on main." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Package third-party licences
+        if: steps.site.outputs.current == 'true'
+        run: cat node_modules/{lucide,papaparse,idb,@fontsource-variable/inter}/LICENSE > dist/licenses.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.site.outputs.current == 'true'
+        with:
+          name: web
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.site.outputs.pages == 'true'
+        with:
+          path: dist/
+
+  release:
+    name: Publish GitHub release
+    needs: verify
+    if: needs.verify.outputs.current == 'true' && needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web
+          path: dist
+      - name: Publish the tested site and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+        run: |
+          archive="worktime-$TAG.zip"
+          (cd dist && zip -qr "../$archive" .)
+          sha256sum "$archive" > "$archive.sha256"
+          flags=()
+          if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" "$archive" "$archive.sha256" \
+            --target "$GITHUB_SHA" --title "Worktime $TAG" --generate-notes \
+            --notes "Download the web build below and extract it to a static HTTPS server. The SHA-256 file verifies the archive." \
+            "${flags[@]}"
+
+  stage:
+    name: Update gh-pages branch
+    needs: verify
+    if: needs.verify.outputs.current == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: gh-pages
+          path: site
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web
+          path: dist
+      - name: Sync generated assets
+        working-directory: site
+        run: |
+          git rm -r --ignore-unmatch assets
+          cp -R ../dist/. .
+          touch .nojekyll
+          git add assets index.html mark.svg licenses.txt .nojekyll
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Deploy Worktime from $GITHUB_SHA"
+          git push origin HEAD:gh-pages
+
+  deploy:
+    name: Deploy GitHub Pages
+    needs: verify
+    if: needs.verify.outputs.pages == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
