@@ -96,7 +96,8 @@ export function punch(entries, action, now, id) {
   else if (action === 'resume' && paused(changed)) last.end = now
   else if (action === 'stop') {
     if (paused(changed)) last.end = now
-    changed.end = now
+    // A shift needs a length, or a backup that contains it could not be restored.
+    changed.end = Math.max(now, changed.start + 1)
   } else throw new Error('This shift has already changed.')
   return entries.map(e => e === current ? changed : e)
 }

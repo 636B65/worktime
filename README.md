@@ -57,11 +57,15 @@ Worktime follows the light or dark setting on your device. To choose yourself, s
 
 ## App lock
 
-Turn on **Settings → App lock** to encrypt shifts, notes and settings in this browser with a password of at least 12 characters. Worktime then locks when you close or reload the page, after 15 minutes without activity, or when you choose **Lock now**, which locks every open tab. An active timer keeps counting while locked, but you must unlock to take a break or clock out. Unsaved text in an open form is discarded when the app locks.
+Turn on **Settings → App lock** to encrypt shifts, notes and settings in this browser with a password of at least 12 characters. Worktime then locks when you close or reload the page, after 15 minutes without activity, or when you choose **Lock now**, which locks every open tab. An active timer keeps counting while locked, but you must unlock to take a break or clock out. Unsaved text in an open form is discarded when the app locks. Change the time under **Lock after** to 1, 5 or 15 minutes, or 1 hour.
 
 The password cannot be reset. If you forget it, choose **Forgot your password?** to erase the local data, then restore a backup. Backups never include the app lock password. A downloaded backup has its own optional password.
 
 ## Backups and imports
+
+If the data in your browser is damaged, Worktime lets you download a copy, erase it and start again from a backup.
+
+Worktime suggests a backup on the overview two weeks after your first shift, and then monthly if you have added time. **Suggest a password** creates a random password of 20 characters. Save it in a password manager before you continue. Passwords that are easy to guess are rejected.
 
 Use **Settings → Backup and restore** to download a JSON backup regularly. It includes all shifts, the active timer and your settings. Restoring a backup replaces the current data after confirmation. Choose **Encrypt and save** and use a unique password of at least 12 characters. Worktime uses the Web Crypto API over HTTPS or localhost. Each backup uses AES-256-GCM with a fresh 96-bit IV and PBKDF2-HMAC-SHA-256 with 600,000 iterations and a random 128-bit salt. Keep the password in a password manager. It cannot be recovered.
 

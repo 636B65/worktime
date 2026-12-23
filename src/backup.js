@@ -1,3 +1,5 @@
+import { checkNewPassword } from './password.js'
+
 // The envelope version fixes all parameters. Imported files cannot choose the work factor.
 const format = 'worktime-encrypted'
 const iterations = 600_000
@@ -34,7 +36,7 @@ export async function deriveKey(password, salt) {
 
 // Devices can encode letters such as å and é differently. Use one form for new backups.
 export async function encryptBackup(plaintext, password) {
-  if (password.length < 12) throw Error('Use at least 12 characters.')
+  checkNewPassword(password)
   const salt = crypto.getRandomValues(new Uint8Array(16))
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const key = await deriveKey(password.normalize('NFC'), salt)

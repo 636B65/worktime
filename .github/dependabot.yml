@@ -7,6 +7,9 @@ updates:
       day: monday
       time: "07:00"
       timezone: Etc/UTC
+    # Malicious releases are usually found within days. Security updates are not delayed.
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: "chore(deps)"
     groups:
@@ -20,6 +23,9 @@ updates:
       day: monday
       time: "07:30"
       timezone: Etc/UTC
+    # Malicious releases are usually found within days. Security updates are not delayed.
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: "ci(deps)"
     groups:

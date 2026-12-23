@@ -1,6 +1,7 @@
 import { openDB } from 'idb'
 import { existingKey, isSealed, newKey, sameKey, seal, unseal } from './lock.js'
 import { defaults } from './time.js'
+import { readable } from './transfer.js'
 
 const database = openDB('worktime', 1, {
   upgrade(db) { db.createObjectStore('local') }
@@ -9,13 +10,19 @@ const unprotected = {}
 // Holds the key in memory while the app is unlocked. Each change gets a new object, so
 // work that started before a lock can tell that it has to discard its result.
 let session = unprotected
+let locks = 0
 
-const load = async () => (await database).get('local', 'state')
+export class DamagedData extends Error {}
+
+export const load = async () => (await database).get('local', 'state')
 const empty = revision => ({ version: 1, revision, entries: [], settings: defaults })
 
 export const isProtected = () => session !== unprotected
 
-export function forgetKey() { session = unprotected }
+export function forgetKey() {
+  session = unprotected
+  locks++
+}
 
 // Returns null when the time log is locked.
 export async function read() {
@@ -24,6 +31,7 @@ export async function read() {
   if (session !== started) return read()
   if (!isSealed(record)) {
     session = unprotected
+    if (record !== undefined && !readable(record)) throw new DamagedData('The stored data is damaged. Reload the page.')
     return record ?? empty(0)
   }
   if (!sameKey(record, session)) {
@@ -46,7 +54,10 @@ async function open(password) {
 }
 
 export async function unlock(password) {
+  const started = locks
   const { opened, state } = await open(password)
+  // Deriving the key takes a moment. Another tab may have locked the app meanwhile.
+  if (locks !== started) throw Error('Worktime was locked in another tab. Try again.')
   session = opened
   return state
 }
@@ -92,7 +103,7 @@ export async function erase() {
   const tx = (await database).transaction('local', 'readwrite')
   const saved = await tx.store.get('state')
   // Continue the count so other tabs notice the change.
-  const state = empty((saved?.revision ?? 0) + 1)
+  const state = empty((Number.isInteger(saved?.revision) ? saved.revision : 0) + 1)
   await tx.store.put(state, 'state')
   await tx.done
   session = unprotected

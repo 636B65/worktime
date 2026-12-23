@@ -1,10 +1,11 @@
 import {
-  checkPassword, erase, forgetKey, isProtected, keepStorage, protect, read, unlock, unprotect, write
+  checkPassword, DamagedData, erase, forgetKey, isProtected, keepStorage, load, protect, read, unlock, unprotect, write
 } from './storage.js'
 import { clock, dateKey, dayStart, ledger, minute, newId, period, punch, timer, validate } from './time.js'
+import { suggestPassword } from './password.js'
 import { decryptBackup, encryptBackup, isEncrypted } from './backup.js'
 import { checkLogSize, checkSize, exportCsv, importBackup, importCsv, maxBreaks, maxEntries, validateBackup, validSettings } from './transfer.js'
-import { editor, eraseForm, lockForm, lockScreen, modal, nav, passwordForm, view } from './views.js'
+import { damagedScreen, editor, eraseForm, lockForm, lockScreen, modal, nav, passwordForm, view } from './views.js'
 
 const main = document.querySelector('main')
 const menu = document.querySelector('nav')
@@ -16,7 +17,7 @@ const html = globalThis.trustedTypes?.createPolicy('worktime', { createHTML: tex
   { createHTML: text => text }
 const routeNames = ['overview', 'reports', 'log', 'settings', 'about']
 const periodTypes = ['week', 'month', 'year']
-const idleLimit = 15 * minute
+const day = 24 * 60 * minute
 // The state is null while the app is locked.
 let state = null
 let page, lastRender, onSubmit, editing, noticeTimeout
@@ -29,7 +30,9 @@ function notify(message) {
 }
 
 function fail(error) {
-  const message = error instanceof DOMException ? 'Could not save your changes. Check the available space and storage permissions in your browser.' : error.message
+  // Only errors thrown by Worktime have messages meant for people.
+  const message = error instanceof DOMException ? 'Could not save your changes. Check the available space and storage permissions in your browser.'
+    : error.constructor === Error || error instanceof DamagedData ? error.message : 'Something went wrong. Check the file or reload the page.'
   const place = (dialog.open ? dialog : main).querySelector('.error')
   if (place) place.textContent = message
   else notify(message)
@@ -48,7 +51,7 @@ function render() {
   const now = Date.now()
   lastRender = now
   const days = ledger(state.entries, state.settings, now)
-  main.innerHTML = html.createHTML(view(state, days, now, page, isProtected(), currentTheme()))
+  main.innerHTML = html.createHTML(view(state, days, now, page, { locked: isProtected(), theme: currentTheme() }))
 }
 
 // Kept outside the time log so the lock screen can use it. It is not part of backups.
@@ -120,7 +123,7 @@ function lock() {
 }
 
 function lockWhenIdle() {
-  if (state && isProtected() && Date.now() - lastActive >= idleLimit) lock()
+  if (state && isProtected() && Date.now() - lastActive >= (state.lockMinutes ?? 15) * minute) lock()
 }
 
 function setUpLock(change) {
@@ -147,6 +150,8 @@ function confirmErase() {
     if (form.elements.confirm.value.trim().toUpperCase() !== 'ERASE') throw Error('Type ERASE to confirm.')
     state = await erase()
     channel?.postMessage('changed')
+    // The app never started if the stored data was damaged.
+    if (main.querySelector('#damaged')) return location.reload()
     page.anchor = Date.now()
     dialog.close()
     render()
@@ -198,6 +203,22 @@ function snapshot() {
   return JSON.stringify({ version, settings, entries })
 }
 
+// Remember when, so the overview can suggest a new backup. This stays in the browser.
+async function backedUp() {
+  const now = Date.now()
+  dialog.close()
+  // The file is already saved. A conflict with another tab only delays the next reminder.
+  await save({ backedUp: now, remindAt: now + 30 * day }, 'Backup downloaded').catch(() => {})
+}
+
+function showPasswords(form, visible) {
+  for (const input of form.querySelectorAll('[autocomplete$="-password"]')) {
+    input.type = visible ? 'text' : 'password'
+  }
+  const button = form.querySelector('[data-action="show"]')
+  if (button) button.textContent = visible ? 'Hide password' : 'Show password'
+}
+
 function download(text, extension) {
   const type = extension === 'csv' ? 'text/csv;charset=utf-8' : 'application/json'
   const blob = new Blob([text], {type})
@@ -216,7 +237,7 @@ function startBackup() {
     const encrypted = await encryptBackup(snapshot(), password.value)
     if (!form.isConnected || !dialog.open) return
     download(encrypted, 'encrypted.json')
-    dialog.close()
+    await backedUp()
   })
 }
 
@@ -262,7 +283,8 @@ function confirmImport(data, json, revision) {
     `<p>Add ${shiftCount(count)} to your time log? Your existing shifts and settings will stay the same.</p>`
   openModal(modal(title, body, json ? 'Replace all' : 'Import', json), () => {
     requireRevision(revision)
-    return save(json ? data : { entries: [...state.entries, ...data.entries] }, json ? 'Backup restored' : 'Shifts imported')
+    const now = Date.now()
+    return save(json ? { ...data, backedUp: now, remindAt: now + 30 * day } : { entries: [...state.entries, ...data.entries] }, json ? 'Backup restored' : 'Shifts imported')
   })
 }
 
@@ -330,11 +352,28 @@ document.addEventListener('click', async event => {
         lock()
         break
       case 'erase': confirmErase(); break
+      case 'lock-after':
+        await save({ lockMinutes: Number(id) })
+        main.querySelector(`[data-action="lock-after"][data-id="${id}"]`)?.focus({ preventScroll: true })
+        break
+      case 'later': await save({ remindAt: now + 7 * day }); break
+      case 'show': showPasswords(button.form, button.form.querySelector('[type="password"]') !== null); break
+      case 'suggest': {
+        const { password, confirm } = button.form.elements
+        password.value = confirm.value = suggestPassword()
+        password.setCustomValidity('')
+        confirm.setCustomValidity('')
+        showPasswords(button.form, true)
+        button.form.querySelector('.error').textContent = ''
+        password.select()
+        break
+      }
       case 'theme': setTheme(id); break
       case 'plain':
         download(snapshot(), 'json')
-        dialog.close()
+        await backedUp()
         break
+      case 'raw': download(JSON.stringify(await load()), 'damaged.json'); break
       case 'csv': download(exportCsv(state, now), 'csv'); break
       case 'import': case 'restore': {
         const input = document.querySelector('#file')
@@ -352,6 +391,8 @@ document.addEventListener('submit', async event => {
   const form = event.target
   const button = event.submitter
   if (button) button.disabled = true
+  // Browsers may remember what was typed in visible text fields.
+  showPasswords(form, false)
   try {
     if (form.id === 'modal') await onSubmit(form)
     if (form.id === 'unlock') {
@@ -407,13 +448,15 @@ async function sync() {
   tick()
 }
 
-read().then(value => {
+function start(value) {
   state = value
   navigate()
   window.addEventListener('hashchange', navigate)
   if (channel) channel.onmessage = ({ data }) => {
-    if (data === 'lock' && state && isProtected()) lock()
-    else sync().catch(fail)
+    if (data === 'lock' && state && isProtected()) return lock()
+    // Stop an unlock that is in progress.
+    if (data === 'lock' && !state) forgetKey()
+    sync().catch(fail)
   }
   // Check before counting activity. A device waking from sleep must not skip the lock.
   for (const type of ['pointerdown', 'keydown', 'wheel']) {
@@ -427,12 +470,21 @@ read().then(value => {
     if (!document.hidden) sync().catch(fail)
   })
   // The browser may keep a closed page in memory and show it again.
-  window.addEventListener('pagehide', () => { if (state && isProtected()) lock() })
+  window.addEventListener('pagehide', () => {
+    if (!state) forgetKey()
+    else if (isProtected()) lock()
+  })
   setInterval(() => {
     lockWhenIdle()
     if (!document.hidden) tick()
   }, 1000)
-}).catch(error => {
+}
+
+// Another site could place an invisible copy of the app under its own buttons.
+if (window.top !== window.self) {
+  main.innerHTML = html.createHTML('<p>Worktime cannot run inside another page. <a class="text-link" href="./" target="_top">Open Worktime</a></p>')
+} else read().then(start).catch(error => {
   console.error(error)
-  main.textContent = 'Could not open Worktime. Allow site storage in your browser and reload the page.'
+  if (error instanceof DamagedData) main.innerHTML = html.createHTML(damagedScreen())
+  else main.textContent = 'Could not open Worktime. Allow site storage in your browser and reload the page.'
 })

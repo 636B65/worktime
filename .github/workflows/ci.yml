@@ -36,6 +36,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Check dependency advisories
         run: npm audit --audit-level=high
+      - name: Verify registry signatures
+        run: npm audit signatures
       - name: Validate SemVer and lockfile
         id: version
         run: node scripts/version.js | tee -a "$GITHUB_OUTPUT"
