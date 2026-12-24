@@ -5,7 +5,7 @@ import { encryptBackup } from '../src/backup.js'
 test('erase all data and restore a backup', async ({ page, context }) => {
   await clockIn(page)
   await turnOnLock(page)
-  await button(page, 'json').click()
+  await page.getByRole('button', { name: 'Back up', exact: true }).click()
   const { data } = await download(page, () => button(page, 'plain').click())
   await submit(page)
   await expect(page.locator('#toast')).toHaveText('Backup confirmed')
@@ -88,6 +88,8 @@ test('the backup reminder waits, repeats and stays out of backups', async ({ pag
   await clockIn(page)
   await page.clock.runFor(2000)
   await button(page, 'stop').click()
+  // Wait for the IndexedDB commit before advancing the clock and reloading.
+  await expect(button(page, 'start')).toBeVisible()
   await expect(page.locator('.reminder')).toHaveCount(0)
   const later = async date => {
     await page.clock.setSystemTime(new Date(date))
@@ -189,7 +191,7 @@ test('restoring keeps the existing app lock and does not confirm a download', as
 test('encrypted backups need confirmation and work settings restart reminders', async ({ page }) => {
   await clockIn(page)
   await visit(page, 'settings')
-  await button(page, 'json').click()
+  await page.getByRole('button', { name: 'Back up', exact: true }).click()
   await dialog(page).locator('[name=password]').fill(filePassword)
   await dialog(page).locator('[name=confirm]').fill(filePassword)
   const { data } = await download(page, () => submit(page))
