@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 repo=repos/636B65/worktime
 api() { gh api --hostname github.com "$@"; }
 
+command -v jq >/dev/null || { echo 'Install jq before running this script.' >&2; exit 1; }
 if [[ $(api "$repo" --jq '.permissions.admin') != true ]]; then
   echo 'An administrator of 636B65/worktime must run this script.' >&2
   exit 1
@@ -18,11 +19,33 @@ elif [[ "$existing" != active ]]; then
   echo 'Review the existing Protect main ruleset in GitHub before continuing.' >&2
   exit 1
 fi
-api "$repo/rules/branches/main" --jq '.[].type'
-if [[ $(api "$repo/branches/main" --jq '.protected') != true ]]; then
-  echo 'GitHub did not report active protection on main. Check the ruleset target.' >&2
-  exit 1
-fi
+# A pre-existing ruleset may predate the browser matrix or target another branch.
+api "$repo/rules/branches/main" --paginate | jq -es --slurpfile policy docs/main-ruleset.json '
+  add as $active |
+  def applied($type): $active[] | select(.type == $type);
+  def requirements($type): $policy[0].rules[] | select(.type == $type) | .parameters;
+  [
+    (if any(applied("pull_request"); .parameters.required_review_thread_resolution)
+      then empty else "pull request with resolved conversations" end),
+    (if any(applied("required_status_checks"); .parameters.strict_required_status_checks_policy)
+      then empty else "up-to-date status checks" end),
+    (requirements("required_status_checks").required_status_checks[] as $check |
+      if any(applied("required_status_checks").parameters.required_status_checks[];
+        .context == $check.context and .integration_id == $check.integration_id)
+      then empty else $check.context end),
+    (requirements("code_scanning").code_scanning_tools[] as $tool |
+      if any(applied("code_scanning").parameters.code_scanning_tools[];
+        .tool == $tool.tool and .alerts_threshold == $tool.alerts_threshold and
+        .security_alerts_threshold == $tool.security_alerts_threshold)
+      then empty else $tool.tool end),
+    (("deletion", "non_fast_forward") as $type |
+      if any(applied($type); true) then empty else $type end)
+  ] |
+  if length == 0 then true else error("Review main rules against docs/main-ruleset.json: " + join(", ")) end
+' >/dev/null
+
+echo 'Enabling private vulnerability reporting'
+api -X PUT "$repo/private-vulnerability-reporting"
 echo 'Enabling immutable releases for future releases'
 api -X PUT "$repo/immutable-releases"
 echo 'Enabling Dependabot alerts and automatic security fixes'
