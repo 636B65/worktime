@@ -5,7 +5,7 @@ import { encryptBackup } from '../src/backup.js'
 test('erase all data and restore a backup', async ({ page, context }) => {
   await clockIn(page)
   await turnOnLock(page)
-  await button(page, 'json').click()
+  await page.getByRole('button', { name: 'Back up', exact: true }).click()
   const { data } = await download(page, () => button(page, 'plain').click())
   await submit(page)
   await expect(page.locator('#toast')).toHaveText('Backup confirmed')
@@ -189,7 +189,7 @@ test('restoring keeps the existing app lock and does not confirm a download', as
 test('encrypted backups need confirmation and work settings restart reminders', async ({ page }) => {
   await clockIn(page)
   await visit(page, 'settings')
-  await button(page, 'json').click()
+  await page.getByRole('button', { name: 'Back up', exact: true }).click()
   await dialog(page).locator('[name=password]').fill(filePassword)
   await dialog(page).locator('[name=confirm]').fill(filePassword)
   const { data } = await download(page, () => submit(page))

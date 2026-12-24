@@ -47,6 +47,8 @@ export async function turnOnLock(page, text = password) {
   await dialog(page).locator('[name=confirm]').fill(text)
   await submit(page)
   await expect(button(page, 'lock-now')).toBeVisible()
+  // WebKit can render the new settings before the close event clears the old form.
+  await expect(dialog(page).locator('form')).toHaveCount(0)
 }
 
 export async function unlock(page, text = password) {
