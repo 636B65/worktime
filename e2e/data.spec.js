@@ -88,6 +88,8 @@ test('the backup reminder waits, repeats and stays out of backups', async ({ pag
   await clockIn(page)
   await page.clock.runFor(2000)
   await button(page, 'stop').click()
+  // Wait for the IndexedDB commit before advancing the clock and reloading.
+  await expect(button(page, 'start')).toBeVisible()
   await expect(page.locator('.reminder')).toHaveCount(0)
   const later = async date => {
     await page.clock.setSystemTime(new Date(date))
