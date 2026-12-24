@@ -1,20 +1,20 @@
 // Keeps a copy of the app for offline use. Time records are never stored or read here.
 const files = {
   "assets/archipelago-CcWsx-6S.webp": "sha256-/QIuwqEB7eAyob5cJOJN0avQNmL2WwUvlGtjdNTqBYQ=",
-  "assets/index-BriSIjAz.js": "sha256-+zp86KnSTWSZqazPfY0nTwRokf3CZQaGQuNh/w7Yu9s=",
+  "assets/index-DDF8F1oo.js": "sha256-Mgv/W2Abb7zBLkMoatWEXdtycc5T+fjm+fnOD9k63WQ=",
   "assets/inter-latin-wght-normal-B-_oQOMI.woff2": "sha256-dgc1Txx8Ov+qg9XvvHCzVSjV9KnSl29VN8IaX/ycqpA=",
   "assets/style-C0HfPGQP.css": "sha256-jt01bR2FvxeZbFt8ZwD20hSzBNeZdGChvGyWl0NGF6g=",
   "icon-180.png": "sha256-JMH2jxhHIlbh/sqdQv6//PmyKggnCAor8ZTU5Nvmod4=",
   "icon-192.png": "sha256-MziX4focw8CzoDfMW3miN4tVbc+zmCurWrsQa65dwZs=",
   "icon-512.png": "sha256-BkOJcWRSTBbX1bfgJ0ALAbzbXQ8SK5lA2w6mdDgtF9Y=",
-  "": "sha256-CucS5+wk8qZVwPa9JbhF4GQWXxxOyCCJ20NWDxNZHnQ=",
-  "licenses.html": "sha256-zyryWBtIg+rkYo+KgAAnUUApX90Du5jFFVUThbs6fek=",
+  "": "sha256-+HeTh0HFJuBZtCEwOunAjQWznOcL3OBhEN+OVfdQ2y0=",
+  "licenses.html": "sha256-2HoXBE5CXgAccKGarN2ZoVTqVfet+D46VekFftoTAAc=",
   "manifest.webmanifest": "sha256-yLG/JriwkRtMKWBiVRhrOluY+G34hX7Pd0fKpHMDT4Y=",
   "mark.svg": "sha256-Mj+p8HQx+FxPBFOA72ftHZxEU/jAdFiwom+SuoutMh4=",
   "theme.js": "sha256-08pwf57kw20vb9FmOPADexNl57C7CZ0funzLtzcpfNA="
 }
 const prefix = 'worktime-app-'
-const cacheName = prefix + "CPGXBIWEB6md"
+const cacheName = prefix + "PaKwPZBdXP2o"
 const scope = self.registration.scope
 const patience = 3000
 const types = {
