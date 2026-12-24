@@ -1,0 +1,4 @@
+interface:
+  display_name: "Worktime"
+  short_description: "Change, test and merge Worktime pull requests"
+  default_prompt: "Use $worktime to implement the requested Worktime change and follow the repository delivery workflow."
