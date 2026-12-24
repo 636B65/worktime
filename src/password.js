@@ -1,5 +1,5 @@
 const minPassword = 12
-const common = ['password', 'lösenord', 'losenord', 'worktime', 'qwerty', 'asdfgh', 'admin', 'letmein', 'welcome', 'välkommen', 'iloveyou']
+const common = ['password', 'passcode', 'changeme', 'worktime', 'qwerty', 'asdfgh', 'admin', 'letmein', 'welcome', 'sunshine', 'iloveyou']
 
 // Remove runs such as 1234, dcba and aaaa. They add length but are easy to guess.
 function withoutRuns(text) {
@@ -21,8 +21,9 @@ export function checkNewPassword(password) {
   if (password.length < minPassword) throw Error('Use at least 12 characters.')
   let rest = password.normalize('NFC').toLowerCase()
   for (const word of common) rest = rest.replaceAll(word, '')
-  // Digits alone are often dates, phone numbers or personal identity numbers.
-  if (/^[\d\s+-]*$/.test(password) || new Set(withoutRuns(rest)).size < 6) {
+  // Catch a short word with a numeric suffix in any script, including accented text.
+  const numberedWord = /^\p{L}{1,10}\p{N}+[\p{P}\p{S}]*$/u.test(rest)
+  if (numberedWord || /^[\d\s+-]*$/.test(password) || new Set(withoutRuns(rest)).size < 6) {
     throw Error('This password is easy to guess. Use several unrelated words or choose Suggest a password.')
   }
 }

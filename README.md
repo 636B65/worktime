@@ -85,9 +85,13 @@ On devices that support it, **Set up passkey** lets you unlock with Face ID, a f
 
 ## Backups and imports
 
-If the data in your browser is damaged, Worktime lets you download a copy, erase it and start again from a backup.
+When Worktime detects damaged records, save a recovery copy before erasing them. For encrypted records the option appears on the lock screen when damage can be distinguished from an incorrect password. The copy preserves binary fields as Base64. Treat it as sensitive and keep it separate from normal backups. Worktime cannot import a damaged copy.
 
-Worktime suggests a backup on the overview two weeks after your first shift, and then monthly if you have added time. **Suggest a password** creates a random password of 20 characters. Save it in a password manager before you continue. Passwords that are easy to guess are rejected.
+Worktime suggests a backup two weeks after your first shift, then monthly when shifts or work settings have changed. This includes edits to older shifts. **Suggest a password** creates a random password of 20 characters. Save it in a password manager before you continue.
+
+Check that the file has finished saving before selecting **I saved the file**. The browser does not tell Worktime whether you kept the download. Cancel if the file is missing. Only a confirmed download updates the backup date. Earlier versions recorded download attempts, so those dates are no longer shown as confirmed.
+
+Restoring a file records a separate restore date. If App lock is on, the restored log keeps the current lock. Otherwise, an encrypted backup defaults to **Set up app lock**. Choose a separate password for this device to encrypt the log before saving it. Choosing **Store without encryption** requires an extra confirmation.
 
 Use **Settings → Backup and restore** to download a JSON backup regularly. It includes all shifts, the active timer and your settings. Restoring a backup replaces the current data after confirmation. Choose **Encrypt and save** and use a unique password of at least 12 characters. Worktime uses the Web Crypto API over HTTPS or localhost. Each backup uses AES-256-GCM with a fresh 96-bit IV and PBKDF2-HMAC-SHA-256 with 600,000 iterations and a random 128-bit salt. Keep the password in a password manager. It cannot be recovered.
 

@@ -72,15 +72,15 @@ async function loadSealed() {
   return record
 }
 
-const damaged = 'The stored data is damaged. Erase it under “Forgot your password?”, then restore a backup.'
+const damaged = 'The stored data is damaged. Save a recovery copy before erasing and restoring a backup.'
 
 async function decrypt(work, message) {
   try {
     return await work
   } catch (error) {
-    if (error instanceof DOMException) throw Error(message)
+    if (error instanceof DOMException && message !== damaged) throw Error(message)
     // The record lacks a part or has one of the wrong type.
-    if (error instanceof TypeError) throw Error(damaged)
+    if (error instanceof TypeError || error instanceof DOMException || error instanceof SyntaxError) throw new DamagedData(damaged)
     throw error
   }
 }

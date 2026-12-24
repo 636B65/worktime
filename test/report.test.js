@@ -17,7 +17,7 @@ const entries = [
   shift(22, 26, { deduction: 30 * minute }),
   shift(30, 31, { end: null, project: 'Running' }),
 ]
-const args = { entries, settings: defaults, range, label: 'March 2026', name: 'Åsa', project: null, notes: false, now }
+const args = { entries, settings: defaults, range, label: 'March 2026', name: 'Zoë', project: null, notes: false, now }
 const hex = text => Buffer.from(text, 'latin1').toString('hex')
 
 test('reports split days, skip active shifts and filter by project', () => {
@@ -31,7 +31,7 @@ test('reports split days, skip active shifts and filter by project', () => {
 
 test('notes only appear when asked for and text cannot become commands', () => {
   const without = timeReport(args).pdf
-  assert.ok(without.includes(hex('Acme')) && without.includes(hex('Åsa')))
+  assert.ok(without.includes(hex('Acme')) && without.includes(hex('Zoë')))
   assert.ok(!without.includes(hex('Private')) && !without.includes('Running') && !without.includes(hex('Running')))
   const { pdf, complete } = timeReport({ ...args, notes: true })
   assert.ok(pdf.includes(hex('Private ) Tj ET')) && !pdf.includes('Private'))
@@ -54,14 +54,14 @@ test('the PDF index points at every object, also over several pages', () => {
   offsets.forEach((offset, i) => assert.ok(pdf.startsWith(`${i + 1} 0 obj\n`, offset)))
   assert.ok(pdf.startsWith('xref\n', Number(pdf.match(/startxref\n(\d+)/)[1])))
   for (const [, length, content] of pdf.matchAll(/\/Length (\d+) >>\nstream\n([\s\S]*?)\nendstream/g)) assert.equal(content.length, Number(length))
-  assert.ok(writePdf('Å ☕', [createPage()]).includes('/Title <feff00c500202615>'))
+  assert.ok(writePdf('É ☕', [createPage()]).includes('/Title <feff00c900202615>'))
 })
 
 test('text is measured, wrapped and checked against the fonts', () => {
   assert.equal(textWidth('Aa1 ', 10), 6.67 + 5.56 + 5.56 + 2.78)
   assert.ok(wrapText('x'.repeat(200) + ' some words', 10, 100).every(line => textWidth(line, 10) <= 100))
   assert.deepEqual(wrapText('  ', 10, 100), [])
-  assert.ok(canWrite('Åäö é € – “ok” ?'))
+  assert.ok(canWrite('Çüñ é € – “ok” ?'))
   assert.equal(canWrite('王'), false)
 })
 
