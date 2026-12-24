@@ -6,7 +6,7 @@ import {
 } from '../src/lock.js'
 import { defaults } from '../src/time.js'
 
-const password = 'lösenord för test'
+const password = 'Café test example'
 const state = { version: 2, revision: 7, settings: defaults, entries: [{ id: 'a', note: 'Secret client ☕' }] }
 const random = length => crypto.getRandomValues(new Uint8Array(length))
 const passkey = () => ({ secret: random(32), credential: random(20), salt: random(32) })

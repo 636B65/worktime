@@ -34,7 +34,7 @@ test('the backup reader rejects unreadable files and incorrect passwords', async
 
 test('passwords unlock backups regardless of how the device encodes accents', async () => {
   const text = JSON.stringify(data)
-  const [composed, decomposed] = ['NFC', 'NFD'].map(form => 'lösenord på svenska'.normalize(form))
+  const [composed, decomposed] = ['NFC', 'NFD'].map(form => 'A café near the park'.normalize(form))
   assert.notEqual(composed, decomposed)
   for (const [saved, typed] of [[composed, decomposed], [decomposed, composed]]) {
     assert.equal(await decryptBackup(JSON.parse(await encryptBackup(text, saved)), typed), text)
@@ -113,15 +113,15 @@ test('schedules, balances and projects are checked in restored files', () => {
     assert.throws(() => restore(bad), /not a valid/, JSON.stringify(bad))
   }
   const named = project => validateBackup({ ...data, entries: [{ ...shift, project }] }, now)
-  assert.equal(named('Kund <Åre>').entries[0].project, 'Kund <Åre>')
+  assert.equal(named('Client <Café>').entries[0].project, 'Client <Café>')
   for (const bad of ['', ' a', 'a  b', 'a\nb', 'a\u0000b', 'x'.repeat(61), 7, null]) assert.throws(() => named(bad), /Project names/, JSON.stringify(bad))
 })
 
 test('new passwords reject easy guesses and accept phrases and suggestions', () => {
-  for (const weak of ['short', 'aaaaaaaaaaaa', '123456789012', '199001011234', 'worktimeworktime', 'Password1234', 'lösenord12345', 'abcabcabcabc', 'qwerty987654']) {
+  for (const weak of ['short', 'aaaaaaaaaaaa', '123456789012', '199001011234', 'worktimeworktime', 'Password1234', 'sunshine12345', 'caféhouse12345', 'abcabcabcabc', 'qwerty987654']) {
     assert.throws(() => checkNewPassword(weak), /12 characters|easy to guess/, weak)
   }
-  for (const good of ['correct horse battery', 'blåbär cykel torsdag', 'x7#kQ!2mZp9&']) checkNewPassword(good)
+  for (const good of ['correct horse battery', 'blueberry bike Thursday', 'x7#kQ!2mZp9&']) checkNewPassword(good)
   const suggestions = Array.from({ length: 200 }, suggestPassword)
   assert.equal(new Set(suggestions).size, 200)
   for (const text of suggestions) {
@@ -133,7 +133,7 @@ test('new passwords reject easy guesses and accept phrases and suggestions', () 
 test('notes with random control characters survive a CSV round trip', () => {
   let seed = 1337
   const random = max => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % max
-  const chars = ['=', '+', '-', '@', '\t', '\r', '\n', ';', ',', '"', "'", ' ', 'å', '\uFEFF', '＝', '\u2028', '\0']
+  const chars = ['=', '+', '-', '@', '\t', '\r', '\n', ';', ',', '"', "'", ' ', 'é', '\uFEFF', '＝', '\u2028', '\0']
   for (let i = 0; i < 2000; i++) {
     const note = Array.from({ length: 1 + random(8) }, () => chars[random(chars.length)]).join('')
     const csv = exportCsv({ entries: [{ ...shift, note }], settings: defaults }, now)

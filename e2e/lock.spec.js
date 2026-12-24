@@ -1,4 +1,4 @@
-import { button, clockIn, dialog, expect, hour, locked, now, oldSettings, password, shift, store, stored, submit, test, turnOnLock, unlock, visit } from './helpers.js'
+import { button, clockIn, dialog, download, expect, hour, locked, now, oldSettings, password, shift, store, stored, submit, test, turnOnLock, unlock, visit } from './helpers.js'
 
 const sealed = ['data', 'id', 'iv', 'keys', 'revision', 'sealed']
 
@@ -10,16 +10,16 @@ test('app lock encrypts, survives a reload and changes password', async ({ page 
   await page.reload()
   await locked(page)
   await expect(page.locator('nav a')).toHaveCount(0)
-  await unlock(page, 'fel lösenord')
+  await unlock(page, 'wrong password')
   await expect(page.locator('.error')).toHaveText(/Could not unlock Worktime/)
   await unlock(page, password.normalize('NFD'))
   await expect(page.locator('.report.year')).toBeVisible()
   await visit(page, 'settings')
-  const next = 'ett helt nytt lösenord'
+  const next = 'An entirely new password'
   await button(page, 'lock-change').click()
   await dialog(page).locator('[name=password]').fill(next)
   await dialog(page).locator('[name=confirm]').fill(next)
-  await dialog(page).locator('[name=current]').fill('fel')
+  await dialog(page).locator('[name=current]').fill('wrong')
   await submit(page)
   await expect(dialog(page)).toContainText('Could not unlock')
   await dialog(page).locator('[name=current]').fill(password)
@@ -54,14 +54,14 @@ test('a time log locked by 0.6.0 opens and moves to the new format', async ({ pa
         change.oncomplete = () => { db.close(); resolve() }
       }
     })
-  }, { weak, content: { version: 1, settings: { ...oldSettings, dailyHours: 6 }, lockMinutes: 60, entries: [shift(now - 3 * hour, 1, { note: 'Kvar' })] } })
+  }, { weak, content: { version: 1, settings: { ...oldSettings, dailyHours: 6 }, lockMinutes: 60, entries: [shift(now - 3 * hour, 1, { note: 'Preserved' })] } })
   expect(record).toBeUndefined()
   await page.reload()
   await locked(page)
   await unlock(page, 'aaaaaaaaaaab')
   await expect(page.locator('.error')).toHaveText(/Could not unlock/)
   await unlock(page, weak)
-  await expect(page.locator('.note')).toHaveText('Kvar')
+  await expect(page.locator('.note')).toHaveText('Preserved')
   const after = await stored(page)
   expect(after).toMatchObject({ sealed: 2, revision: 41, methods: ['password'] })
   await page.reload()
@@ -99,13 +99,13 @@ test('the app locks after inactivity and removes what was on screen', async ({ p
   await turnOnLock(page)
   await visit(page, 'log')
   await button(page, 'add').first().click()
-  await dialog(page).locator('[name=note]').fill('hemlig')
+  await dialog(page).locator('[name=note]').fill('Unsubmitted client note 427')
   await page.clock.runFor(14 * 60_000)
   await expect(dialog(page)).toBeVisible()
   await page.clock.runFor(61_000)
   await locked(page)
   await expect(dialog(page)).toBeHidden()
-  expect(await page.content()).not.toContain('hemlig')
+  expect(await page.content()).not.toContain('Unsubmitted client note 427')
 })
 
 test('easy passwords are rejected and suggestions are accepted', async ({ page }) => {
@@ -152,6 +152,15 @@ test('damaged encrypted data gives a useful message', async ({ page }) => {
     await page.reload()
     await unlock(page)
     await expect(page.locator('.error')).toHaveText(/stored data is damaged/)
+    const before = await stored(page)
+    const { data } = await download(page, () => button(page, 'raw').click())
+    const record = JSON.parse(data)
+    expect(record.sealed).toBe(2)
+    expect(record.data.type).toBe('ArrayBuffer')
+    expect(Buffer.from(record.iv.base64, 'base64')).toHaveLength(12)
+    expect(Buffer.from(record.data.base64, 'base64').length).toBeGreaterThan(16)
+    if (damage === 'data') expect(record.keys.password.salt.type).toBe('Uint8Array')
+    expect(await stored(page)).toEqual(before)
     await expect(button(page, 'erase')).toBeVisible()
   }
 })

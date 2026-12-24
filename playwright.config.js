@@ -9,8 +9,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
-  use: { baseURL: `http://localhost:${port}/`, locale: 'sv-SE', timezoneId: 'Europe/Stockholm' },
-  webServer: { command: `node node_modules/vite/bin/vite.js preview --port ${port} --strictPort`, port },
+  use: { baseURL: `http://localhost:${port}/`, locale: 'en-GB', timezoneId: 'Europe/Paris' },
+  webServer: { command: `node node_modules/vite/bin/vite.js preview --port ${port} --strictPort --bypass-lock`, port },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], ...chromium } },
     { name: 'firefox', use: devices['Desktop Firefox'] },

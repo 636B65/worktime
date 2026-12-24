@@ -56,12 +56,12 @@ function compactTime(ms) {
 }
 
 // Suggest a backup two weeks after the first shift, then monthly if there is something new.
-function reminder({ entries, backedUp = 0, remindAt }, now) {
-  if (!entries.some(e => (e.end ?? now) > backedUp)) return ''
+function reminder({ entries, confirmedAt, backupPending, remindAt, restoredAt }, now) {
+  if (backupPending === false || (!entries.length && !confirmedAt && !restoredAt)) return ''
   const due = remindAt ?? entries.reduce((first, e) => Math.min(first, e.start), now) + 14 * 24 * hour
   if (now < due) return ''
-  const age = backedUp ? `Your last backup was ${Math.floor((now - backedUp) / (24 * hour))} days ago.` : 'You have not backed up your shifts yet.'
-  return `<section class="panel reminder"><p>${age} Your shifts only exist in this browser.</p>
+  const age = confirmedAt ? `You last confirmed a backup ${Math.floor((now - confirmedAt) / (24 * hour))} days ago.` : 'No backup confirmed in this browser.'
+  return `<section class="panel reminder"><p>${age} Save a copy of your latest data.</p>
     <div class="buttons">${action('json','Download','Back up')}<button type="button" class="plain" data-action="later">Remind me in a week</button></div></section>`
 }
 
@@ -311,7 +311,7 @@ function scheduleNote({ schedule }) {
   return `<p class="limits">These hours apply from ${format(fromKey(from), {dateStyle:'long'})}. Earlier days keep their previous hours.</p>`
 }
 
-function settings({ settings: s, lockMinutes = 15, backedUp }, { locked, theme, passkey, install }, now) {
+function settings({ settings: s, lockMinutes = 15, confirmedAt, restoredAt }, { locked, theme, passkey, install }, now) {
   const week = weekOn(now, s)
   return `<div class="settings">
     <form class="panel" id="settings">
@@ -340,7 +340,8 @@ function settings({ settings: s, lockMinutes = 15, backedUp }, { locked, theme, 
       <h3>${icon('FileJson')} JSON</h3>
       <p>Back up all shifts, your timer and settings with an optional password. Restoring replaces your local data after confirmation.</p>
       <div class="buttons">${action('json','LockKeyhole','Back up')}${action('restore','Upload','Restore')}</div>
-      <p class="limits">${backedUp ? 'Last backup from this browser: ' + format(backedUp, {dateStyle:'long'}) : 'No backup has been downloaded from this browser.'}</p>
+      <p class="limits">${confirmedAt ? 'Last confirmed backup on ' + format(confirmedAt, {dateStyle:'long'}) : 'No backup confirmed in this browser.'}</p>
+      ${restoredAt ? '<p class="limits">Last restore on ' + format(restoredAt, {dateStyle:'long'}) + '</p>' : ''}
       <h3>${icon('FileSpreadsheet')} CSV</h3>
       <p>CSV files are not encrypted. Import adds completed shifts and recalculates lunch deductions. Shifts cannot overlap.</p>
       <div class="buttons">${action('csv','Download','Export')}${action('import','Upload','Import')}</div>
@@ -443,6 +444,11 @@ export function lockForm(mode, stored = false) {
     ${lockAccount}${newPassword('Password')}`, 'Turn on')
 }
 
+export function restoreLockForm() {
+  return modal('Protect restored data', `<p>Choose an app lock password for this browser. Keep it separate from the backup password. Worktime cannot reset it.</p>
+    ${lockAccount}${newPassword('App lock password')}`, 'Encrypt and replace all', true)
+}
+
 export function eraseForm(shifts) {
   return modal('Erase all data?', `<p>This permanently removes ${shifts ? '<b>' + shifts + '</b>' : 'all shifts'}, any active timer, your settings and app lock from this browser. <b>You cannot undo this.</b> Only a backup can bring the data back.</p>
     ${shifts ? '<button type="button" data-action="json">Back up current data</button>' : ''}
@@ -465,6 +471,10 @@ export function lockScreen(passkey) {
     ${passkey ? action('passkey-use', 'Fingerprint', 'Unlock with Face ID or fingerprint', 'primary wide') : ''}
     ${lockAccount}${currentPassword('Password', !passkey)}
     <div class="error" role="alert"></div>
+    <div class="recovery" hidden>
+      <p>Save a copy of the damaged encrypted record before erasing. Keep it private. This file is for recovery and cannot be imported as a backup.</p>
+      ${action('raw', 'Download', 'Download damaged copy')}
+    </div>
     <div class="buttons"><button class="${passkey ? '' : 'primary'}">${icon('LockKeyholeOpen')} Unlock</button></div>
     <div class="tools">${show}${tool('erase', 'Forgot your password?')}</div>
   </form>`

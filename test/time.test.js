@@ -154,20 +154,20 @@ test('the flex balance counts finished days from the first shift', () => {
 
 test('projects follow the latest shift, keep one spelling and add up', () => {
   const first = { ...shift(8, 10), project: 'Acme' }
-  const second = { ...shift(10, 11), project: 'Åre' }
+  const second = { ...shift(10, 11), project: 'Café' }
   const plain = shift(12, 13)
-  assert.equal(punch([second, first], 'start', now, 'x').at(-1).project, 'Åre')
+  assert.equal(punch([second, first], 'start', now, 'x').at(-1).project, 'Café')
   assert.ok(!('project' in punch([first, plain], 'start', now, 'x').at(-1)))
-  assert.deepEqual(projectNames([first, plain, second]), ['Åre', 'Acme'])
-  assert.equal(projectName('  aCME ', ['Åre', 'Acme']), 'Acme')
+  assert.deepEqual(projectNames([first, plain, second]), ['Café', 'Acme'])
+  assert.equal(projectName('  aCME ', ['Café', 'Acme']), 'Acme')
   assert.equal(projectName('a\t\n b'), 'a b')
   const days = ledger([first, second, plain], lunch, now)
-  assert.deepEqual(projectTotals(days, period(day, 'week')), [['Acme', 2 * hour], ['Åre', hour], ['', hour]])
+  assert.deepEqual(projectTotals(days, period(day, 'week')), [['Acme', 2 * hour], ['Café', hour], ['', hour]])
 })
 
 test('CSV keeps projects and neutralizes formulas in their names', () => {
-  const entries = [{ ...shift(8, 9), project: '=HYPERLINK("x")' }, { ...shift(9, 10), project: 'Kund; +1' }, shift(10, 11)]
+  const entries = [{ ...shift(8, 9), project: '=HYPERLINK("x")' }, { ...shift(9, 10), project: 'Client; +1' }, shift(10, 11)]
   const csv = exportCsv({ entries, settings: defaults }, now)
   assert.ok(csv.includes(`"'=HYPERLINK(""x"")"`))
-  assert.deepEqual(importCsv(csv, [], now).map(e => e.project), ['=HYPERLINK("x")', 'Kund; +1', undefined])
+  assert.deepEqual(importCsv(csv, [], now).map(e => e.project), ['=HYPERLINK("x")', 'Client; +1', undefined])
 })

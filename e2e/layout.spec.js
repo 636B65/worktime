@@ -3,7 +3,7 @@ import { button, clockIn, dialog, expect, hour, now, restore, settings, shift, s
 const routes = ['overview', 'log', 'reports/week', 'reports/year', 'settings', 'about']
 const day = 24 * hour
 const sample = () => ({ version: 2, settings: { ...settings, autoLunch: true, balanceMinutes: -12345 }, entries: Array.from({ length: 12 }, (_, i) =>
-  shift(now - (13 - i) * day, 8.75, { note: 'En anteckning med ettlångtordutanmellanslag'.repeat(i % 3), ...(i % 4 && { project: ['', 'Åre', 'Ett projekt med ett ganska långt namn', 'B'.repeat(60)][i % 4] }) })) })
+  shift(now - (13 - i) * day, 8.75, { note: 'A note with onelongwordwithoutanyspaces'.repeat(i % 3), ...(i % 4 && { project: ['', 'Café', 'A project with a fairly long name', 'B'.repeat(60)][i % 4] }) })) })
 
 const background = page => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
 const dark = 'rgb(15, 23, 38)'

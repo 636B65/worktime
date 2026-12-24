@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test as base } from '@playwright/test'
 
 // Every test starts here and time moves on as usual, so results never depend on when they run.
-export const now = +new Date('2026-03-18T09:00:00Z') // Wednesday, 10:00 in Stockholm.
+export const now = +new Date('2026-03-18T09:00:00Z') // Wednesday, 10:00 in Paris.
 
 // Fails a test when any page throws or logs an error, such as a blocked script.
 export const test = base.extend({
@@ -17,7 +17,7 @@ export const test = base.extend({
 })
 export { expect }
 
-export const password = 'lösenord för appen'
+export const password = 'A café beside the river'
 export const hour = 3_600_000
 export const oldSettings = { dailyHours: 8, autoLunch: false, lunchMinutes: 30, lunchAfter: 5 }
 export const settings = {
@@ -65,6 +65,13 @@ export async function restore(page, data) {
   await visit(page, 'settings')
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button(page, 'restore').click()])
   await chooser.setFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) })
+  await expect(dialog(page)).toContainText('Restore backup?')
+  const plain = await dialog(page).locator('[name=protection]').count()
+  if (plain) {
+    await dialog(page).locator('[name=protection]').selectOption('plain')
+    await submit(page)
+    await expect(dialog(page)).toContainText('Store without encryption?')
+  }
   await submit(page)
   await expect(page.locator('#toast')).toHaveText('Backup restored')
 }

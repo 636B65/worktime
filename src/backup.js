@@ -14,6 +14,15 @@ function base64(bytes) {
   return btoa(binary)
 }
 
+// IndexedDB keeps binary fields that JSON.stringify would otherwise discard.
+export function recoveryCopy(record) {
+  return JSON.stringify(record, (_, value) => {
+    if (value instanceof ArrayBuffer) return { type: 'ArrayBuffer', base64: base64(new Uint8Array(value)) }
+    if (value instanceof Uint8Array) return { type: 'Uint8Array', base64: base64(value) }
+    return value
+  })
+}
+
 function bytes(value, length) {
   if (typeof value !== 'string') throw Error('Invalid encrypted backup.')
   let binary
@@ -34,7 +43,7 @@ export async function deriveKey(password, salt) {
   )
 }
 
-// Devices can encode letters such as å and é differently. Use one form for new backups.
+// Devices can encode accented letters differently. Use one form for new backups.
 export async function encryptBackup(plaintext, password) {
   checkNewPassword(password)
   const salt = crypto.getRandomValues(new Uint8Array(16))

@@ -8,10 +8,11 @@ import {
 import { createPasskey, forgetPasskey, passkeysAvailable, usePasskey } from './passkey.js'
 import { timeReport } from './report.js'
 import { suggestPassword } from './password.js'
-import { decryptBackup, encryptBackup, isEncrypted } from './backup.js'
+import { decryptBackup, encryptBackup, isEncrypted, recoveryCopy } from './backup.js'
+import { isSealed } from './lock.js'
 import { checkLogSize, checkSize, exportCsv, importBackup, importCsv, maxBreaks, maxEntries, validateBackup, validSettings, validWeek } from './transfer.js'
 import {
-  damagedScreen, editor, eraseForm, hoursForm, lockForm, lockScreen, modal, nav, passkeyForm, passwordForm, periodName, projectForm, renameForm, reportForm, view
+  damagedScreen, editor, eraseForm, hoursForm, lockForm, lockScreen, modal, nav, passkeyForm, passwordForm, periodName, projectForm, renameForm, reportForm, restoreLockForm, view
 } from './views.js'
 
 const main = document.querySelector('main')
@@ -44,6 +45,8 @@ function notify(message) {
 }
 
 function fail(error) {
+  const recovery = main.querySelector('#unlock .recovery')
+  if (recovery && error instanceof DamagedData) recovery.hidden = false
   // Only errors thrown by Worktime have messages meant for people.
   const message = error instanceof DOMException ? 'Could not save your changes. Check the available space and storage permissions in your browser.'
     : error.constructor === Error || error instanceof DamagedData || error instanceof NewerData ? error.message : 'Something went wrong. Check the file or reload the page.'
@@ -100,6 +103,8 @@ function navigate() {
 }
 
 async function save(changes, message, store = write) {
+  // Only edits to fields in snapshot() make a confirmed backup stale.
+  if (changes.entries || changes.settings) changes = { backupPending: true, ...changes }
   const saved = await store({ ...state, ...changes })
   channel?.postMessage('changed')
   keepStorage()
@@ -324,12 +329,16 @@ function snapshot() {
   return JSON.stringify({ version, settings, entries })
 }
 
-// Remember when, so the overview can suggest a new backup. This stays in the browser.
-async function backedUp() {
-  const now = Date.now()
-  dialog.close()
-  // The file is already saved. A conflict with another tab only delays the next reminder.
-  await save({ backedUp: now, remindAt: now + 30 * day }, 'Backup downloaded').catch(() => {})
+// A browser can decline a download without notifying the page.
+function requestBackup(content, extension, revision) {
+  requireRevision(revision)
+  const filename = download(content, extension)
+  openModal(modal('Did you save the backup?', `<p>Check your downloads for <b>${filename}</b>. Confirm only after the file has finished saving.</p>
+    <p>If you cancelled or cannot find the file, choose Cancel. Your backup reminder will stay unchanged.</p>`, 'I saved the file'), () => {
+    requireRevision(revision)
+    const now = Date.now()
+    return save({ confirmedAt: now, backupPending: false, remindAt: now + 30 * day }, 'Backup confirmed')
+  })
 }
 
 function showPasswords(form, visible) {
@@ -349,16 +358,17 @@ function download(content, extension, name = `worktime-${dateKey(Date.now())}`) 
   link.href = URL.createObjectURL(blob)
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+  return link.download
 }
 
 function startBackup() {
   openModal(passwordForm(true), async form => {
     const {password, confirm} = form.elements
     if (password.value !== confirm.value) throw Error('The passwords do not match.')
+    const revision = state.revision
     const encrypted = await encryptBackup(snapshot(), password.value)
     if (!form.isConnected || !dialog.open) return
-    download(encrypted, 'encrypted.json')
-    await backedUp()
+    requestBackup(encrypted, 'encrypted.json', revision)
   })
 }
 
@@ -367,7 +377,7 @@ function shiftCount(count) {
 }
 
 function requireRevision(revision) {
-  if (state.revision !== revision) throw Error('Your shifts changed during import. Select the file again.')
+  if (state?.revision !== revision) throw Error('Your data changed. Start again with the latest version.')
 }
 
 async function loadFile(input) {
@@ -391,21 +401,45 @@ async function loadFile(input) {
     const plain = await decryptBackup(parsed, form.elements.password.value)
     if (!form.isConnected || !dialog.open) return
     requireRevision(revision)
-    confirmImport(importBackup(plain, Date.now()), true, revision)
+    confirmImport(importBackup(plain, Date.now()), true, revision, true)
   })
 }
 
-function confirmImport(data, json, revision) {
+function confirmImport(data, json, revision, encrypted = false) {
   const count = data.entries.length
-  const title = json ? 'Restore backup?' : 'Import shifts?'
-  const body = json ?
-    `<p>This backup contains ${shiftCount(count)}. Restoring it will replace your ${shiftCount(state.entries.length)}, settings and any active timer.</p>
-    <button type="button" data-action="json">Back up current data</button>` :
-    `<p>Add ${shiftCount(count)} to your time log? Your existing shifts and settings will stay the same.</p>`
-  openModal(modal(title, body, json ? 'Replace all' : 'Import', json), () => {
+  if (!json) {
+    const body = `<p>Add ${shiftCount(count)} to your time log? Your existing shifts and settings will stay the same.</p>`
+    return openModal(modal('Import shifts?', body, 'Import'), () => {
+      requireRevision(revision)
+      return save({ entries: [...state.entries, ...data.entries] }, 'Shifts imported')
+    })
+  }
+  const locked = isProtected()
+  const protection = locked ? '<p>App lock is on. Your restored data will stay encrypted with your current app lock.</p>' :
+    `<p><b>App lock is off.</b> Anyone using this browser profile can read unencrypted shifts. A backup password only protects the file.</p>
+    <label>Local storage<select name="protection" required>
+      <option value="lock">Set up app lock</option>
+      <option value="plain"${encrypted ? '' : ' selected'}>Store without encryption</option>
+    </select></label>`
+  const body = `<p>This backup contains ${shiftCount(count)}. Restoring it will replace your ${shiftCount(state.entries.length)}, settings and any active timer.</p>
+    <button type="button" data-action="json">Back up current data</button>${protection}`
+  function restore(store) {
     requireRevision(revision)
     const now = Date.now()
-    return save(json ? { ...data, backedUp: now, remindAt: now + 30 * day } : { entries: [...state.entries, ...data.entries] }, json ? 'Backup restored' : 'Shifts imported')
+    return save({ ...data, restoredAt: now, backupPending: false, remindAt: now + 30 * day }, 'Backup restored', store)
+  }
+  openModal(modal('Restore backup?', body, locked ? 'Replace all' : 'Continue', true), form => {
+    requireRevision(revision)
+    if (locked) return restore()
+    if (form.elements.protection.value === 'plain') {
+      return openModal(modal('Store without encryption?', '<p>Your restored time log will be readable by anyone using this browser profile.</p>', 'Replace without encryption', true), () => restore())
+    }
+    openModal(restoreLockForm(), form => {
+      const { password, confirm } = form.elements
+      if (password.value !== confirm.value) throw Error('The passwords do not match.')
+      // Encrypt before the first write, including on an empty profile.
+      return restore(value => protect(value, password.value))
+    })
   })
 }
 
@@ -513,10 +547,14 @@ document.addEventListener('click', async event => {
       }
       case 'theme': setTheme(id); break
       case 'plain':
-        download(snapshot(), 'json')
-        await backedUp()
+        requestBackup(snapshot(), 'json', state.revision)
         break
-      case 'raw': download(JSON.stringify(await load()), 'damaged.json'); break
+      case 'raw': {
+        const record = await load()
+        if (isSealed(record) !== Boolean(main.querySelector('#unlock'))) throw Error('Stored data changed. Reload the page.')
+        download(recoveryCopy(record), 'damaged.json')
+        break
+      }
       case 'csv': download(exportCsv(state, now), 'csv'); break
       case 'import': case 'restore': {
         const input = document.querySelector('#file')
